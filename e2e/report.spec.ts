@@ -22,8 +22,10 @@ for (const width of [320, 360, 375, 390, 768, 1024, 1440]) {
     // The menu fits, and its links are big enough to press.
     const menu = await page.getByRole("navigation").evaluate((nav) => ({ clipped: nav.scrollWidth - nav.clientWidth, short: [...nav.querySelectorAll("a")].filter((a) => a.offsetParent && a.getBoundingClientRect().height < 44).length }));
     expect(menu).toEqual({ clipped: 0, short: 0 });
-    // No chart is cut off.
-    expect(await page.locator(".chart-scroll").evaluateAll((all) => all.map((c) => c.scrollWidth - c.clientWidth))).toEqual([0, 0, 0, 0]);
+    // No chart is cut off. Firefox rounds fractional widths, which can read as one pixel.
+    const cut = await page.locator(".chart-scroll").evaluateAll((all) => all.map((c) => c.scrollWidth - c.clientWidth));
+    expect(cut).toHaveLength(4);
+    expect(Math.max(...cut)).toBeLessThanOrEqual(1);
     // No text is smaller than 13px.
     const tiny = await page.evaluate(() => [...document.querySelectorAll("main *, header *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.className));
     expect(tiny).toEqual([]);
