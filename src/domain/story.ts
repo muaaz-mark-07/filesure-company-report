@@ -60,8 +60,8 @@ export function buildStory(filings: Filing[], periods: Period[], issues: Issue[]
   if (money.length && money.length <= 3) statements.push({ text: `Along the way it ${list(money)}.`, evidence: [...allotments, ...loans].map((f) => f.key) });
 
   const missing = periods.filter((p) => p.status === "missing");
-  if (missing.length) statements.push({ text: `There are no accounts in the file for ${missing.length > 3 ? `${missing.length} of the years in between` : list(missing.map((p) => fyLabel(p.fy)))}.`, evidence: [], caution: true });
-  if (!withRevenue.length) statements.push({ text: "The file has no usable accounts, so revenue and profit are not shown.", evidence: [], caution: true });
+  if (missing.length) statements.push({ text: `There are no accounts in the file for ${missing.length > 3 ? `${missing.length} of the years in between` : list(missing.map((p) => fyLabel(p.fy)))}.`, evidence: [] });
+  if (!withRevenue.length) statements.push({ text: "The file has no usable accounts, so revenue and profit are not shown.", evidence: [] });
 
   let headline = "No yearly figures are available in these filings.";
   if (first && latest) {

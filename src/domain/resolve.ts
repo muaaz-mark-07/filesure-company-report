@@ -29,7 +29,7 @@ export function resolveDuplicates(filings: Filing[]): Filing[] {
     if (group.some((g) => signature(g) !== signature(first))) {
       return { ...f, status: "conflict", related, statusReason: `${group.length} records share the ID ${f.id} but say different things, so none of them is used.` };
     }
-    if (f === first) return { ...f, related, statusReason: `Used once. ${group.length - 1} repeat of this record was set aside.` };
+    if (f === first) return { ...f, related, statusReason: `Counted once. The file repeats this record ${group.length === 2 ? "once" : `${group.length - 1} times`}.` };
     return { ...f, status: "duplicate", related, statusReason: `Repeats record ${first.position} (${first.id}) once dates are written the same way. Not counted again.` };
   });
 }
