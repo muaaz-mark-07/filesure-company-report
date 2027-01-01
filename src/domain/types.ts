@@ -1,0 +1,121 @@
+/** Money is held as whole paise so that later arithmetic never uses rounded display values. */
+export interface Money {
+  paise: number;
+  rawAmount: number;
+  rawUnit: string;
+}
+
+export type FilingDetail =
+  | { kind: "incorporation"; directors: string[]; capital: Money | null }
+  | { kind: "accounts"; revenue: Money | null; profit: Money | null; revised: boolean }
+  | { kind: "annual_return"; shareholders: number | null }
+  | { kind: "share_allotment"; shares: number | null; raised: Money | null }
+  | { kind: "loan_registered" | "loan_repaid"; lender: string | null; amount: Money | null }
+  | { kind: "director_joined" | "director_left"; name: string | null }
+  | { kind: "unknown" };
+
+/** What the pipeline decided to do with a source record. Nothing is ever deleted. */
+export type FilingStatus = "used" | "duplicate" | "superseded" | "conflict" | "invalid" | "unclassified";
+
+export interface Filing {
+  /** Unique per source record, because two records may share a filing ID. */
+  key: string;
+  /** Position in the source file, counted from 1. */
+  position: number;
+  id: string;
+  form: string;
+  /** Filing date as ISO, or null when it could not be read. Not an event date. */
+  filed: string | null;
+  filedRaw: string;
+  /** Financial year, held as the calendar year in which it starts. */
+  fy: number | null;
+  detail: FilingDetail;
+  status: FilingStatus;
+  statusReason: string;
+  /** Keys of the other records that led to this status. */
+  related: string[];
+  raw: unknown;
+}
+
+export type IssueGroup = "structure" | "record" | "financial" | "chronology";
+export type Severity = "info" | "warning" | "critical";
+export type IssueStatus = "informational" | "resolved" | "review_required";
+
+export interface Issue {
+  id: string;
+  ruleId: string;
+  group: IssueGroup;
+  severity: Severity;
+  status: IssueStatus;
+  title: string;
+  what: string;
+  impact: string;
+  handling: string;
+  limitation: string;
+  /** Filing keys that support this issue. */
+  evidence: string[];
+  years: number[];
+}
+
+export interface Change {
+  /** "yoy" only for consecutive financial years. */
+  kind: "yoy" | "previous_available";
+  from: number;
+  to: number;
+  diffPaise: number;
+  pct: number | null;
+  /** Why pct is null. */
+  pctUnavailable: string | null;
+  formula: string;
+  evidence: string[];
+}
+
+export interface Period {
+  fy: number;
+  status: "reported" | "missing" | "conflict";
+  revenue: Money | null;
+  profit: Money | null;
+  marginPct: number | null;
+  revenueChange: Change | null;
+  profitChange: Change | null;
+  /** The record the figures come from. */
+  chosen: string | null;
+  /** Every accounts record for the year, including ones not used. */
+  evidence: string[];
+  revisionApplied: boolean;
+}
+
+export interface Statement {
+  text: string;
+  evidence: string[];
+  /** True when the statement asks the reader to check something. */
+  caution?: boolean;
+}
+
+export interface TimelineEvent {
+  key: string;
+  date: string | null;
+  kind: FilingDetail["kind"] | "missing_accounts";
+  title: string;
+  text: string;
+  fy: number | null;
+  evidence: string[];
+  tag: string | null;
+}
+
+export interface Story {
+  headline: string;
+  statements: Statement[];
+}
+
+export interface Report {
+  company: string;
+  note: string | null;
+  filings: Filing[];
+  periods: Period[];
+  issues: Issue[];
+  timeline: TimelineEvent[];
+  story: Story;
+}
+
+export type ReportResult = { ok: true; report: Report } | { ok: false; title: string; detail: string };

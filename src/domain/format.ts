@@ -1,0 +1,41 @@
+const PAISE_PER_RUPEE = 100;
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+export const fyLabel = (fy: number) => `FY ${fy}–${String((fy + 1) % 100).padStart(2, "0")}`;
+export const fyShort = (fy: number) => `${fy}–${String((fy + 1) % 100).padStart(2, "0")}`;
+
+const number = (value: number, digits: number) =>
+  value.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** ₹11.25 crore, ₹8.91 lakh or ₹52,300, whichever reads most naturally. */
+export function inr(paise: number): string {
+  const sign = paise < 0 ? "−" : "";
+  const rupees = Math.abs(paise) / PAISE_PER_RUPEE;
+  const scaled = (divisor: number, word: string) => `${sign}₹${number(rupees / divisor, 2).replace(/\.00$/, "")} ${word}`;
+  if (rupees >= 1e7) return scaled(1e7, "crore");
+  if (rupees >= 1e5) return scaled(1e5, "lakh");
+  return `${sign}₹${number(rupees, Number.isInteger(rupees) ? 0 : 2)}`;
+}
+
+/** Plain number in lakh, for tables where every row shares a unit. */
+export const inLakh = (paise: number) => number(paise / PAISE_PER_RUPEE / 1e5, 2).replace("-", "−");
+
+export function percent(value: number, signed = false): string {
+  const text = `${number(Math.abs(value), 1)}%`;
+  if (value < 0) return `−${text}`;
+  return signed && value > 0 ? `+${text}` : text;
+}
+
+export const count = (value: number) => value.toLocaleString("en-IN");
+
+export function longDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MONTHS[(m ?? 1) - 1]} ${y}`;
+}
+
+export function list(items: string[]): string {
+  if (items.length < 2) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
