@@ -17,10 +17,10 @@ The file is an object with `note`, `company` and `filings` (19 records). Every r
 |---|---|---|
 | Same record twice, dates as `29/10/2019` and `2019-10-29` | S1081 ×2 | Counted once |
 | Original and revised accounts for FY 2021–22 | S1166, S1171 | S1171 used: its note says “Revised” |
-| No accounts for FY 2020–21 | none | Shown as a gap |
+| No accounts for FY 2020–21 | none | Shown as a gap in the charts, table and coverage. Not a timeline event |
 | Three units | all accounts | Converted to one unit |
-| Revenue ₹6.38 crore, ₹8.91 lakh, ₹11.25 crore in consecutive years | S1204, S1239, S1266 | Shown as filed. Unit questioned |
-| Loan repaid (2019-06-30) before registered (2020-01-20) | S1190, S1102 | Flagged. S1190's number suggests a 2022–23 filing |
+| Revenue ₹6.38 crore, ₹8.91 lakh, ₹11.25 crore in consecutive years | S1204, S1239, S1266 | Shown as filed. Unit questioned, with the other unit marked hypothetical |
+| Loan repaid (2019-06-30) before registered (2020-01-20) | S1190, S1102 | Flagged as a possible discrepancy. No reference links them, so they are not treated as one loan |
 | Annual returns for only 3 of 9 years | S1015, S1043, S1205 | Counts shown only where reported |
 | First accounts cover a part year | S1001, S1014 | Noted |
 

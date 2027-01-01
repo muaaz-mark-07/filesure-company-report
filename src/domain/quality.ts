@@ -1,7 +1,9 @@
 import { groupBy } from "./groupBy";
 import { config } from "./config";
-import { fyLabel, inr, list, longDate, percent, plural } from "./format";
-import { parseUnit } from "./normalize";
+import { count, fyLabel, inr, list, longDate, percent, plural } from "./format";
+import { returnCoverage } from "./coverage";
+import { linkLoans } from "./loans";
+import { parseUnit, SUPPORTED_UNITS, toMoney } from "./normalize";
 import type { Filing, Issue, Period } from "./types";
 
 export interface RuleInput { filings: Filing[]; periods: Period[] }
@@ -49,7 +51,9 @@ const missingYears: Rule = ({ periods }) =>
     id: `missing:${p.fy}`, ruleId: "missing-year", group: "financial", severity: "warning", status: "review_required",
     title: `No accounts for ${fyLabel(p.fy)}`, what: "There are accounts before and after this year, but none for it.",
     impact: "Revenue and profit for the year are unknown, and the next year has no year-on-year comparison.", handling: "The year is shown as a gap, not as zero.",
-    limitation: "The accounts may exist but not be in this file. This does not show that they were never filed.", evidence: [], years: [p.fy],
+    limitation: "The accounts may exist but not be in this file. This does not show that they were never filed.",
+    // The nearest accounts on each side are what show that there is a gap.
+    evidence: [periods.findLast((q) => q.fy < p.fy && q.evidence.length), periods.find((q) => q.fy > p.fy && q.evidence.length)].flatMap((q) => (q ? [q.chosen ?? q.evidence[0]!] : [])), years: [p.fy],
   }));
 
 const mixedUnits: Rule = ({ filings, periods }) => {
@@ -96,18 +100,19 @@ const unitScale: Rule = ({ filings, periods }) => {
     const current = p.revenue;
     const neighbours = [before.paise, after.paise];
     if (!neighbours.every((n) => ratio(current.paise, n) >= outlierFactor)) return [];
-    const fit = ([["rupees", 1], ["lakhs", 1e5], ["crores", 1e7]] as const)
-      .find(([unit, factor]) => unit !== parseUnit(current.rawUnit) && neighbours.every((n) => ratio(current.rawAmount * factor * 100, n) <= fitFactor));
-    if (!fit) return [];
-    const [unit, factor] = fit;
+    // A what-if amount, used only to decide whether to ask the question.
+    const fit = SUPPORTED_UNITS.filter((unit) => unit !== parseUnit(current.rawUnit)).map((unit) => ({ unit, money: toMoney(current.written, unit) }))
+      .find(({ money }) => money && neighbours.every((n) => ratio(money.paise, n) <= fitFactor));
+    if (!fit?.money) return [];
     const filing = byKey(filings, p.chosen);
     return [{
       id: `unit:${p.fy}`, ruleId: "unit-worth-checking", group: "financial", severity: "critical", status: "review_required",
       title: `Check the unit on the ${fyLabel(p.fy)} accounts`,
-      what: `${filing.id} says ${current.rawAmount} ${current.rawUnit}, which is ${inr(current.paise)}. The years on either side are ${inr(before.paise)} and ${inr(after.paise)}. The same number in ${unit} would be ${inr(current.rawAmount * factor * 100)}, which falls in line with them.`,
+      what: `${filing.id} says ${current.written} ${current.rawUnit}, which is ${inr(current.paise)}. The years on either side are ${inr(before.paise)} and ${inr(after.paise)}.`,
+      hypothetical: `If the same number were in ${fit.unit}, it would be ${inr(fit.money.paise)}, closer to the years on either side. Nothing in the file says so. This is not a corrected figure, and no total, chart or comparison uses it.`,
       impact: "If the unit is wrong, this year and the changes into and out of it are wrong too.",
       handling: "The figure is shown as filed and nothing was corrected.",
-      limitation: "This is a question to ask, not a finding. Revenue may really have dropped for a year. Check the original document.",
+      limitation: "Do not assume the unit is wrong. Revenue may really have dropped for a year. Check the original document.",
       evidence: [filing.key], years: [p.fy],
     }];
   });
@@ -147,33 +152,55 @@ const shortFirstYear: Rule = ({ filings, periods }) => {
   }];
 };
 
-const idNumber = (f: Filing) => Number(/(\d+)$/.exec(f.id)?.[1] ?? NaN);
+const LOAN_DATES = "Filing dates are not the dates money moved. A filing can be made long after the event.";
 
-const loanOrder: Rule = ({ filings }) => {
-  const dated = filings.filter((f) => f.status === "used" && f.filed);
-  const loanKey = (f: Filing) => ((f.detail.kind === "loan_registered" || f.detail.kind === "loan_repaid") && f.detail.lender && f.detail.amount ? `${f.detail.amount.paise}|${f.detail.lender}` : null);
-  const registrations = groupBy(dated.filter((f) => f.detail.kind === "loan_registered"), loanKey);
-  const numbered = dated.filter((f) => !Number.isNaN(idNumber(f))).sort((a, b) => idNumber(a) - idNumber(b));
-  return dated.flatMap((repaid): Issue[] => {
-    const r = repaid.detail;
-    if (r.kind !== "loan_repaid" || !r.lender || !r.amount) return [];
-    const same = registrations.get(loanKey(repaid)) ?? [];
-    const registered = same[0];
-    if (!registered || same.some((f) => f.filed! <= repaid.filed!)) return [];
-    // Filing IDs usually rise over time, so the neighbours hint at when this one was really filed.
-    const n = idNumber(repaid);
-    const before = numbered.findLast((f) => idNumber(f) < n);
-    const after = numbered.find((f) => idNumber(f) > n);
-    const outOfPlace = before && after && (repaid.filed! < before.filed! || repaid.filed! > after.filed!);
+const describeLoan = (f: Filing) => {
+  const d = f.detail as Extract<Filing["detail"], { kind: "loan_registered" | "loan_repaid" }>;
+  return `${d.amount ? inr(d.amount.paise) : "an unreadable amount"}${d.lender ? ` ${d.kind === "loan_repaid" ? "to" : "from"} ${d.lender}` : ""}`;
+};
+
+/** Both filings state the same loan reference, so they can be compared. Filing ID numbers are never used. */
+const loanOrder: Rule = ({ filings }) =>
+  linkLoans(filings).linked.flatMap(({ repaid, registrations }): Issue[] => {
+    const dated = registrations.filter((f) => f.filed).sort((a, b) => a.filed!.localeCompare(b.filed!));
+    const registered = dated[0];
+    if (!repaid.filed || !registered || dated.length < registrations.length || registered.filed! <= repaid.filed) return [];
+    const { reference } = repaid.detail as { reference: string };
     return [{
       id: `loan:${repaid.key}`, ruleId: "loan-filing-order", group: "chronology", severity: "warning", status: "review_required",
-      title: "A loan repayment is dated before the loan",
-      what: `Repayment of ${inr(r.amount.paise)} to ${r.lender} was filed on ${longDate(repaid.filed!)}. A loan of the same amount from the same lender was registered on ${longDate(registered.filed!)}.${outOfPlace ? ` By its number, ${repaid.id} sits between ${before.id} (${longDate(before.filed!)}) and ${after.id} (${longDate(after.filed!)}), so its own date looks out of place.` : ""}`,
-      impact: "The file cannot tell you whether this loan is still owed.", handling: "Both filings are shown on the dates given. Nothing was reordered.",
-      limitation: "These are filing dates, not the dates money moved. They could also be two separate loans.",
-      evidence: [repaid.key, registered.key, ...(outOfPlace ? [before.key, after.key] : [])], years: [],
+      title: "A loan repayment was filed before its registration",
+      what: `${repaid.id} and ${registered.id} both state ${reference.replace("_", " ")}. The repayment was filed on ${longDate(repaid.filed)} and the registration on ${longDate(registered.filed!)}.`,
+      impact: "The filing order does not match the usual order for one loan.", handling: "Both filings are shown on their own filing dates. Nothing was reordered.",
+      limitation: `Do not assume the loan was repaid before it was taken. ${LOAN_DATES}`, evidence: [repaid.key, ...registrations.map((f) => f.key)], years: [],
     }];
   });
+
+/** Two filings look alike but nothing links them. It says only what the dates show. */
+const loanPossible: Rule = ({ filings }) =>
+  linkLoans(filings).possible.map(({ repaid, registrations }) => {
+    const only = registrations.length === 1 ? registrations[0]! : null;
+    return {
+      id: `loan-possible:${repaid.key}`, ruleId: "loan-date-possible", group: "chronology", severity: "warning", status: "review_required",
+      title: "Possible date discrepancy in the loan filings",
+      what: `${repaid.id}, a repayment of ${describeLoan(repaid)}, was filed on ${longDate(repaid.filed!)}. ${only ? `${only.id}, a registration with the same lender and amount, was filed later, on ${longDate(only.filed!)}.` : `${registrations.length} registrations with the same lender and amount were all filed later.`} No loan reference connects them.`,
+      impact: "If they are the same loan, the filing order is unusual. The file cannot show whether any loan is still owed.",
+      handling: "They are shown as separate filings on their own filing dates. No link was made.",
+      limitation: `Do not assume these are the same loan. A matching lender and amount does not prove it. ${LOAN_DATES}`,
+      evidence: [repaid.key, ...registrations.map((f) => f.key)], years: [],
+    };
+  });
+
+const loansUnlinked: Rule = ({ filings }) => {
+  const { unlinked } = linkLoans(filings);
+  if (!unlinked.length) return [];
+  const registered = unlinked.filter((f) => f.detail.kind === "loan_registered").length;
+  const parts = [registered && plural(registered, "registration"), unlinked.length - registered && plural(unlinked.length - registered, "repayment")].filter((part) => typeof part === "string");
+  return [{
+    id: "loans-unlinked", ruleId: "loans-unlinked", group: "record", severity: "info", status: "informational",
+    title: `${plural(unlinked.length, "loan filing")} cannot be matched to another`, what: `${list(parts)} ${unlinked.length === 1 ? "has" : "have"} no loan reference shared with another filing.`,
+    impact: "The file cannot show which repayment belongs to which loan, or what is still owed.", handling: "Each is shown as a separate filing. None was paired by lender or amount.",
+    limitation: "Do not assume that a registration without a repayment is unpaid, or that matching amounts are the same loan.", evidence: unlinked.map((f) => f.key), years: [],
+  }];
 };
 
 const earlyFilings: Rule = ({ filings }) =>
@@ -184,20 +211,42 @@ const earlyFilings: Rule = ({ filings }) =>
   }));
 
 const missingReturns: Rule = ({ filings, periods }) => {
-  const returns = filings.filter((f) => f.detail.kind === "annual_return" && f.fy !== null);
-  const covered = new Set(returns.map((f) => f.fy));
-  const gaps = periods.filter((p) => !covered.has(p.fy)).map((p) => p.fy);
-  if (!returns.length || !gaps.length) return [];
+  // An empty file is reported as such, not as a file with one thing missing.
+  if (!filings.some((f) => f.status !== "invalid")) return [];
+  const { returns, usable, covered, years, gaps } = returnCoverage(filings, periods);
+  const common = { id: "missing-returns", ruleId: "missing-annual-returns", group: "record", severity: "info", status: "informational", years: gaps } satisfies Partial<Issue>;
+  if (!covered.length) {
+    return [{
+      ...common, title: "Shareholder numbers are unavailable",
+      what: returns.length ? `The file has ${plural(returns.length, "annual return")}, but none gives both a year and a shareholder count that can be read.` : "The file contains no annual returns.",
+      impact: "You cannot tell how many shareholders the company had in any year.", handling: "No shareholder count is shown, and none was estimated.",
+      limitation: "Do not assume there were no shareholders or that returns were not filed. They may exist outside this file.", evidence: returns.map((f) => f.key),
+    }];
+  }
+  if (!gaps.length) return [];
   return [{
-    id: "missing-returns", ruleId: "missing-annual-returns", group: "record", severity: "info", status: "informational",
-    title: `Shareholder numbers are known for only ${returns.length} of ${periods.length} years`, what: `There is no annual return in this file for ${list(gaps.map(fyLabel))}.`,
+    ...common, title: `Shareholder numbers are known for only ${covered.length} of ${years.length} years`,
+    what: `There is no usable annual return in this file for ${gaps.length <= 8 ? list(gaps.map(fyLabel)) : `${gaps.length} years between ${fyLabel(gaps[0]!)} and ${fyLabel(gaps.at(-1)!)}`}.`,
     impact: "You cannot tell when shareholders joined or left in between.", handling: "Only the reported counts are shown. Nothing was filled in.",
-    limitation: "The returns may exist but not be in this file.", evidence: returns.map((f) => f.key), years: gaps,
+    limitation: "The returns may exist but not be in this file.", evidence: usable.map((f) => f.key),
   }];
 };
 
+/** One observation per unrecognised type, so a long file stays readable. */
+const unknownForms: Rule = ({ filings }) =>
+  [...groupBy(filings.filter((f) => f.detail.kind === "unknown" && f.status !== "invalid" && f.status !== "duplicate"), (f) => f.form)].map(([form, group]) => {
+    const financial = group.some((f) => ["revenue", "profit"].some((name) => name in (f.raw as object)));
+    return {
+      id: `unknown-form:${form}`, ruleId: "unknown-form", group: "record", severity: "warning", status: "review_required",
+      title: `The filing type “${form}” is not recognised`,
+      what: `${group.length <= 3 ? list(group.map((f) => f.id)) : count(group.length)} ${group.length === 1 ? "has" : "filings have"} a type this application cannot interpret.${financial ? " It includes revenue or profit fields, which were not used." : ""}`,
+      impact: "It may hold something important that this report does not mention.", handling: "It is kept exactly as filed, under its original type, in the timeline and the filing list. Nothing in it was interpreted.",
+      limitation: "Do not assume the filing is wrong or unimportant. Open it to read the original record.", evidence: group.map((f) => f.key), years: [...new Set(group.flatMap((f) => f.fy ?? []))].sort(),
+    };
+  });
+
 /** Every rule is independent. Add one here to add a check. */
-export const rules: Rule[] = [unitScale, conflicts, loanOrder, missingYears, revenueMovements, unusualFigures, earlyFilings, turnedToLoss, shortFirstYear, duplicates, revisions, mixedUnits, missingReturns];
+export const rules: Rule[] = [unitScale, conflicts, loanOrder, loanPossible, loansUnlinked, missingYears, revenueMovements, unusualFigures, earlyFilings, turnedToLoss, shortFirstYear, duplicates, revisions, mixedUnits, missingReturns, unknownForms];
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 const STATUS_ORDER = { review_required: 0, resolved: 1, informational: 2 };

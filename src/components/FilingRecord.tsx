@@ -3,12 +3,20 @@ import type { Filing, Money } from "../domain/types";
 import { Flags } from "./Evidence";
 import { STATUS_LABEL } from "./labels";
 
-const money = (m: Money | null) => (m ? (inr(m.paise) === inrFull(m.paise) ? inr(m.paise) : `${inrFull(m.paise)} (${inr(m.paise)})`) : "Unavailable");
+const money = (m: Money | null) => (m ? (inr(m.paise) === inrFull(m.paise) ? inr(m.paise) : `${inrFull(m.paise)} (${inr(m.paise)})`) + (m.rounded ? ", rounded to the paisa" : "") : "Unavailable");
+
+const SHOWN = ["id", "form", "filed", "financial_year"];
+
+/** The record as JSON, with long numbers exactly as written in the file. */
+function original(f: Filing): string {
+  const text = JSON.stringify(f.raw, (key, value: unknown) => (f.written[key] && typeof value === "number" ? `@@${f.written[key]}@@` : value), 2);
+  return text.replace(/"@@([^"]+)@@"/g, "$1");
+}
 
 /** Each field as written in the file, next to how the report read it. */
 function readings(f: Filing): [label: string, filed: string, read: string][] {
   const raw = (f.raw && typeof f.raw === "object" ? f.raw : {}) as Record<string, unknown>;
-  const show = (name: string) => (raw[name] == null ? "Not given" : Array.isArray(raw[name]) ? (raw[name] as unknown[]).join(", ") : String(raw[name]));
+  const show = (name: string) => (f.written[name] ? f.written[name] : raw[name] == null ? "Not given" : Array.isArray(raw[name]) ? (raw[name] as unknown[]).join(", ") : String(raw[name]));
   const rows: [string, string, string][] = [["Filing date", f.filedRaw, f.filed ? longDate(f.filed) : "Unavailable"]];
   if (raw.financial_year != null) rows.push(["Financial year", show("financial_year"), f.fy === null ? "Unavailable" : fyLabel(f.fy)]);
   const d = f.detail;
@@ -19,9 +27,13 @@ function readings(f: Filing): [label: string, filed: string, read: string][] {
     case "annual_return": rows.push(["Shareholders", show("shareholders"), d.shareholders === null ? "Unavailable" : count(d.shareholders)]); break;
     case "share_allotment": rows.push(["Shares", show("shares"), d.shares === null ? "Unavailable" : count(d.shares)], ["Amount raised", show("raised_inr"), money(d.raised)]); break;
     case "loan_registered":
-    case "loan_repaid": rows.push(["Lender", show("lender"), d.lender ?? "Unavailable"], ["Amount", show("amount_inr"), money(d.amount)]); break;
+    case "loan_repaid": rows.push(["Lender", show("lender"), d.lender ?? "Unavailable"], ["Amount", show("amount_inr"), money(d.amount)], ["Loan reference", d.reference ?? "Not given", d.reference ? "Used to match loan filings" : "Cannot be matched to another filing"]); break;
     case "director_joined":
     case "director_left": rows.push(["Name", show("name"), d.name ?? "Unavailable"]); break;
+    case "unknown":
+      if (f.status === "invalid") break;
+      rows.push(["Filing type", f.form, "Not recognised"]);
+      for (const name of Object.keys(raw).filter((key) => !SHOWN.includes(key))) rows.push([name, raw[name] && typeof raw[name] === "object" ? JSON.stringify(raw[name]) : show(name), "Not interpreted"]);
   }
   return rows;
 }
@@ -36,7 +48,7 @@ export function FilingRecord({ filing: f, hideRelated }: { filing: Filing; hideR
         <tbody>{readings(f).map(([label, filed, read]) => <tr key={label}><th scope="row">{label}</th><td>{filed}</td><td>{read}</td></tr>)}</tbody>
       </table>
       {!hideRelated && f.related.length > 0 && <p>Related filings: <Flags keys={f.related} /></p>}
-      <details className="original"><summary>Original record, number {f.position} in the file</summary><pre tabIndex={0}>{JSON.stringify(f.raw, null, 2)}</pre></details>
+      <details className="original"><summary>Original record, number {f.position} in the file</summary><pre tabIndex={0}>{original(f)}</pre></details>
     </div>
   );
 }

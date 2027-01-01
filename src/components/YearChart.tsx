@@ -1,7 +1,8 @@
 import { useId, useState, type CSSProperties } from "react";
 import { fyLabel, fyShort, inr, percent } from "../domain/format";
-import { describeChange, profitPhrase } from "../domain/story";
+import { describeBasis, describeChange, profitPhrase } from "../domain/story";
 import type { Period } from "../domain/types";
+import { useEvidence } from "./evidenceContext";
 
 export type Metric = "revenue" | "profit" | "margin";
 
@@ -26,6 +27,7 @@ interface Props { periods: Period[]; metric: Metric; flagged: number[]; height: 
 export function YearChart({ periods, metric, flagged, height, selected, onSelect }: Props) {
   const [active, setActive] = useState<number | null>(null);
   const titleId = useId();
+  const { byKey } = useEvidence();
   const format = (value: number) => (metric === "margin" ? percent(value) : inr(value));
   const ticks = ticksFor(periods.flatMap((p) => valueOf(p, metric) ?? []), metric === "revenue" ? 4 : 3);
   const low = ticks[0]!;
@@ -57,7 +59,7 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
               return (
                 <button
                   key={p.fy} type="button" aria-pressed={selected === undefined ? undefined : selected === p.fy}
-                  aria-label={`${fyLabel(p.fy)}: ${describe(p)}${review ? ". Needs review" : ""}. Show this year`}
+                  aria-label={`${fyLabel(p.fy)}: ${describe(p)}${review ? ". Needs review" : ""}${p.chosen ? `. Source ${byKey.get(p.chosen)?.id}` : ""}. Show this year`}
                   className={`column${value === null ? " gap" : ""}${review ? " review" : ""}`}
                   onMouseEnter={() => setActive(p.fy)} onFocus={() => setActive(p.fy)} onBlur={() => setActive(null)}
                   onKeyDown={(e) => { if (e.key === "Escape") setActive(null); }} onClick={() => onSelect(p.fy)}
@@ -70,6 +72,8 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
                       <strong>{describe(p)}</strong>
                       <span>{fyLabel(p.fy)}</span>
                       {change && <span>{upper(describeChange(change))}</span>}
+                      {change && <span>{describeBasis(change, periods, flagged).label}{describeBasis(change, periods, flagged).review.length > 0 && ", with a year to review"}</span>}
+                      {p.chosen && <span>Source: {byKey.get(p.chosen)?.id}</span>}
                       {review && <span>Needs review</span>}
                     </span>
                   )}

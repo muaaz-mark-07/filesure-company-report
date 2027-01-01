@@ -13,4 +13,6 @@ export const config = {
    * neighbours, but the same number in another supported unit is within `fitFactor` of both.
    */
   unitCheck: { outlierFactor: 10, fitFactor: 3 },
+  /** Fields that identify a loan. Only these can link a repayment to a registration. */
+  loanReferenceFields: ["charge_id", "loan_id"],
 } as const;

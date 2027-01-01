@@ -15,7 +15,9 @@ function signature(f: Filing): string {
   const raw = f.raw as Record<string, unknown>;
   // Figures that could not be read are compared as written.
   const unread = figures.includes("unusable") ? [raw.unit, raw.revenue, raw.profit] : [];
-  return JSON.stringify([f.filed ?? f.filedRaw, figures, unread, rest]);
+  // Digits too long for a number are compared as written, unless the figures already match exactly.
+  const written = f.detail.kind === "accounts" && !unread.length ? null : f.written;
+  return JSON.stringify([f.filed ?? f.filedRaw, figures, unread, rest, written]);
 }
 
 /** Marks repeats and contradictions among records that share a filing ID. Returns new objects. */
@@ -29,7 +31,7 @@ export function resolveDuplicates(filings: Filing[]): Filing[] {
     if (group.some((g) => signature(g) !== signature(first))) {
       return { ...f, status: "conflict", related, statusReason: `${group.length} records share the ID ${f.id} but say different things, so none of them is used.` };
     }
-    if (f === first) return { ...f, related, statusReason: `Counted once. The file repeats this record ${group.length === 2 ? "once" : `${group.length - 1} times`}.` };
+    if (f === first) return { ...f, related, statusReason: `${f.status === "unclassified" ? `${f.statusReason} ` : ""}Counted once. The file repeats this record ${group.length === 2 ? "once" : `${group.length - 1} times`}.` };
     return { ...f, status: "duplicate", related, statusReason: `Repeats record ${first.position} (${first.id}) once dates are written the same way. Not counted again.` };
   });
 }

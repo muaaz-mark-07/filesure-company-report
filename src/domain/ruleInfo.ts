@@ -2,6 +2,11 @@
 export const RULE_INFO = {
   "unit-worth-checking": { label: "Review recommended", analysis: "Possibly. If the unit is wrong, so are this year’s figures and the changes into and out of it." },
   "conflicting-records": { label: "Review recommended", analysis: "Yes. Nothing from these records is used in the figures." },
+  "loan-date-possible": { label: "Review recommended", analysis: "No. Loans are not part of the revenue and profit figures." },
+  "loans-unlinked": { label: "Information", analysis: "No. Loans are not part of the revenue and profit figures." },
+  "unknown-form": { label: "Review recommended", analysis: "It may. Nothing in the filing is used, so the figures leave out anything it says about revenue or profit." },
+  "amount-precision": { label: "Data unavailable", analysis: "Yes, if the amount is revenue or profit. It is then left out, not rounded." },
+  "amount-rounded": { label: "Information", analysis: "No. The difference is at most half a paisa." },
   "loan-filing-order": { label: "Review recommended", analysis: "No. Loans are not part of the revenue and profit figures." },
   "missing-year": { label: "Data unavailable", analysis: "Yes. The year has no figures, and the next one cannot be compared year on year." },
   "large-revenue-change": { label: "Unusual movement", analysis: "No. Both figures are used as filed." },

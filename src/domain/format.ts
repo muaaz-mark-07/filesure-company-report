@@ -4,8 +4,9 @@ const MONTHS = ["January","February","March","April","May","June","July","August
 export const fyLabel = (fy: number) => `FY ${fy}–${String((fy + 1) % 100).padStart(2, "0")}`;
 export const fyShort = (fy: number) => `${fy}–${String((fy + 1) % 100).padStart(2, "0")}`;
 
-const number = (value: number, digits: number) =>
-  value.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+// Building a formatter is slow, so each one is made once.
+const formatters = [0, 1, 2].map((digits) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+const number = (value: number, digits: 0 | 1 | 2) => formatters[digits]!.format(value);
 
 /** ₹11.25 crore, ₹8.91 lakh or ₹52,300, whichever reads most naturally. */
 export function inr(paise: number): string {
@@ -32,7 +33,7 @@ export function percent(value: number, signed = false): string {
   return signed && value > 0 ? `+${text}` : text;
 }
 
-export const count = (value: number) => value.toLocaleString("en-IN");
+export const count = (value: number) => number(value, 0);
 
 export function longDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);

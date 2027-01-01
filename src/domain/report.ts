@@ -1,4 +1,5 @@
 import { buildPeriods } from "./analytics";
+import { assess, buildCoverage } from "./coverage";
 import { ingest } from "./ingest";
 import { findIssues } from "./quality";
 import { resolve } from "./resolve";
@@ -12,10 +13,12 @@ export function buildReport(source: string): ReportResult {
   const filings = resolve(input.filings);
   const periods = buildPeriods(filings);
   const issues = findIssues({ filings, periods }, input.issues);
+  const coverage = buildCoverage(filings, periods);
   return {
     ok: true,
     report: {
-      company: input.company, note: input.note, filings, periods, issues,
+      company: input.company, note: input.note, filings, periods, issues, coverage,
+      assessment: assess(filings, periods, issues, coverage),
       timeline: buildTimeline(filings, periods, issues),
       story: buildStory(filings, periods, issues),
     },

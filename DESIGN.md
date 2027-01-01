@@ -41,7 +41,14 @@ Content width 1200px, spacing in steps of 4px, corners 6px. Two columns from 960
 - No animation.
 
 ## Findings
-Grouped by what the reader should do: review, already handled, for information. Labels: Review recommended, Unusual movement, Data unavailable, Duplicate detected, Revised filing, Information. Each one answers: what was found, why it matters, how it was handled, whether it changes the figures, and what not to assume.
+Grouped by what the reader should do: review, already handled, for information. Labels: Review recommended, Unusual movement, Data unavailable, Duplicate detected, Revised filing, Information. Each one answers: what was found, which years and filings, why it matters, how it was handled, whether it changes the figures, and what not to assume.
+
+## States and wording
+- **Assessment** comes first in Data quality: no records, unusable, no accounts, partly assessed, assessed, or assessed with no observations. Amber unless the checks were complete.
+- **Coverage** has one row for each kind of information. “None supplied” means missing. “None found” means it was checked and there are none.
+- **Filed, converted, calculated** are always labelled, in that order.
+- **Hypothetical** amounts sit in a dashed box with that word, only inside a finding. They never appear in a chart, table or the overview.
+- **Comparisons** carry a label: year on year, previous available year, or earlier year. An amber label is added when a flagged year is used.
 
 ## Components
 - **Controls** are at least 44px tall, and flags 26px (32px on touch screens). Hover tints, press darkens, focus is a 3px teal ring.

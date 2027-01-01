@@ -1,3 +1,4 @@
+import { scaleToInteger } from "./decimal";
 import type { Money } from "./types";
 
 /** Accepts only YYYY-MM-DD and DD/MM/YYYY (the two formats seen in filings). Anything else is null. */
@@ -21,21 +22,27 @@ export function parseFinancialYear(text: string): number | null {
   return valid ? start : null;
 }
 
-const RUPEES_PER_UNIT: Record<string, number> = { rupees: 1, lakhs: 1e5, crores: 1e7 };
+/** Each unit as a power of ten, in rupees. */
+const UNIT_POWER: Record<string, number> = { rupees: 0, lakhs: 5, crores: 7 };
+const PAISE_POWER = 2;
 const ALIASES: Record<string, string> = { rupee: "rupees", inr: "rupees", lakh: "lakhs", crore: "crores" };
-export const SUPPORTED_UNITS = Object.keys(RUPEES_PER_UNIT);
+export const SUPPORTED_UNITS = Object.keys(UNIT_POWER);
 
 export function parseUnit(unit: unknown): string | null {
   if (typeof unit !== "string") return null;
   const name = unit.trim().toLowerCase();
   const canonical = ALIASES[name] ?? name;
-  return Object.hasOwn(RUPEES_PER_UNIT, canonical) ? canonical : null;
+  return Object.hasOwn(UNIT_POWER, canonical) ? canonical : null;
 }
 
-/** Returns null for an unsupported unit rather than guessing one. */
-export function toMoney(amount: number, unit: string): Money | null {
+/**
+ * Converts exactly, using decimal digits and not floating point. Returns null for an unsupported unit,
+ * and for an amount too large to hold to the paisa, rather than guessing or rounding it away.
+ */
+export function toMoney(amount: number | string, unit: string): Money | null {
   const canonical = parseUnit(unit);
-  if (!canonical || !Number.isFinite(amount)) return null;
-  // `+ 0` turns -0 into 0.
-  return { paise: Math.round(amount * RUPEES_PER_UNIT[canonical]! * 100) + 0, rawAmount: amount, rawUnit: unit };
+  if (!canonical) return null;
+  const written = String(amount);
+  const scaled = scaleToInteger(written, UNIT_POWER[canonical]! + PAISE_POWER);
+  return scaled.ok ? { paise: scaled.value, rawAmount: Number(amount), rawUnit: unit, written, rounded: scaled.rounded } : null;
 }

@@ -11,8 +11,9 @@ This is an internship assignment, not an official FileSure product.
 - **Overview:** what was filed, the latest figures, a short story, and what to review first
 - **Financials:** revenue, profit and margin by year. Select a year to see the filed and converted amounts, its revision history, and a comparison with any earlier year
 - **Timeline:** events by filing date, filtered by category, each opening its source
-- **Data quality:** 12 observations, each saying what was found, how it was handled and whether it changes the figures
+- **Data quality:** how far the checks could go, what the file covers, and 12 observations. Each says what was found, how it was handled and whether it changes the figures
 - **Filings:** all 19 records, with search, filters and sorting
+- **Method:** the rules behind the figures
 
 ## Run it
 
@@ -25,7 +26,10 @@ npm run dev
 |---|---|
 | `npm test` | Tests the data pipeline |
 | `npm run build` | Type-checks and builds to `dist/` |
-| `npm run test:e2e` | Browser tests against the build, in Microsoft Edge. Run `npm run build` first. For Chromium, run `npx playwright install chromium` and set `PW_CHANNEL=chromium` |
+| `npm run test:e2e` | Browser tests against the build, in Edge, Firefox and WebKit. Run `npm run build` first, and `npx playwright install firefox webkit` once. For Edge alone, run `npx playwright test --project=chromium` |
+| `npm run test:speed` | Loads the page three times as a slow phone. The middle result must show the main content within 4 seconds, with almost no movement |
+
+Without Edge, run `npx playwright install chromium` and set `PW_CHANNEL=chromium`. GitHub runs every browser on each push and publishes only if all pass.
 
 To try other data, replace `public/filings.json` and reload.
 
@@ -37,9 +41,11 @@ filings.json → ingest → resolve → analytics → quality → story → page
 
 | File in `src/domain` | Job |
 |---|---|
-| `ingest.ts`, `normalize.ts` | Read each record on its own, parse dates, convert units. A bad record is reported, not fatal |
+| `ingest.ts`, `normalize.ts`, `decimal.ts` | Read each record on its own, parse dates, convert units exactly. A bad record is reported, not fatal |
 | `resolve.ts` | Find repeats, contradictions and revisions. Nothing is deleted; each record gets a status and a reason |
 | `analytics.ts` | One period per financial year, including gaps, with margins and comparisons |
+| `loans.ts` | Matches loan filings, only by a stated reference |
+| `coverage.ts` | What the file holds and lacks, and how far the checks could go |
 | `quality.ts`, `ruleInfo.ts`, `config.ts` | Independent checks, their labels and their thresholds |
 | `story.ts` | Sentences and timeline, from templates. No AI runs in the app |
 | `report.ts` | Joins the steps: text in, whole report out |
@@ -50,8 +56,10 @@ There is no backend: one static file does not need one. Charts are plain HTML ba
 
 - **FY 2023–24 is questioned, not corrected.** The filing says 8.91 lakhs, between years of ₹6.38 crore and ₹11.25 crore. In crores it would fit. The page says so and shows the figure as filed.
 - **Latest growth skips that year.** The headline comparison uses FY 2022–23 (+76.3%). The raw +12,521.8% is still in the table.
-- **The loan repayment is dated before the loan.** S1190's number falls between filings from December 2022 and October 2023, so its 2019 date looks out of place. Neither date is changed.
-- **Money is held in whole paise**, so later sums never use rounded display values.
+- **The two loan filings are not linked.** The repayment (S1190) was filed before the registration (S1102), with the same lender and amount but no shared reference. The page calls this a possible discrepancy and links nothing. Filing ID numbers are never used as evidence of order.
+- **Money is held in whole paise** and converted from the digits in the file, not from floating point. Amounts above about ₹9 lakh crore are shown as unavailable instead of being rounded. Anything finer than a paisa is rounded and reported.
+- **The timeline never invents a date.** A year without accounts appears under coverage, not as an event.
+- **No news is not good news.** An empty or unusable file gets its own message, never “no problems found”.
 
 More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/audit.md), [data audit](docs/data-audit.md), [design](DESIGN.md), [AI skills used](docs/skill-usage.md), [AI chats](ai-chats/).
 
@@ -60,4 +68,6 @@ More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/au
 - Dates must be `YYYY-MM-DD` or `DD/MM/YYYY`. Anything else is flagged, not guessed.
 - Numbers written as text, such as `"100"`, are flagged rather than converted.
 - It reads one company at a time.
-- Checked in Microsoft Edge and Chromium. Not checked in Safari, Firefox or on a physical phone.
+- Loan references are read from `charge_id` or `loan_id`. Those names are our choice: the sample file has no loan reference at all. Change them in `config.ts`.
+- Safari before 18.4 and other older browsers hide the digits in the file, so numbers with more than 15 digits are shown as unavailable there.
+- Tested in Edge, Chromium, Firefox and WebKit (Safari’s engine). Not tested in Safari itself, on a physical phone or with a screen reader.

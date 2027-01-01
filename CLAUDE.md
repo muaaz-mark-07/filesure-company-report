@@ -11,9 +11,12 @@ Rules:
 - `src/domain` is pure TypeScript with no React. Calculations and rules go there, never in components.
 - `public/filings.json` is the source of truth. Do not edit it to make a result look better.
 - Never turn a missing value into zero, guess a unit, or give a reason the filings do not give.
+- Never link filings by similar amounts or names, and never read order or dates from filing IDs. Never generate a date.
+- Convert money only through `toMoney`. Report rounding, and refuse amounts that do not fit.
+- “Nothing found” may only be said when there was something to check.
 - Use neutral wording. No claims about fraud, compliance or the company’s health.
 - Every claim on the page needs the keys of the filings behind it.
 - To add a check, write a `Rule` in `src/domain/quality.ts`, add it to `rules`, describe it in `src/domain/ruleInfo.ts`, and test that it fires and that it stays quiet.
 - Check 320, 375, 768, 1024 and 1440px, and look at the screenshots in `test-results/shots`.
 - Never commit secrets or edited AI chats.
-- Before finishing: `npm run lint`, `npm test`, `npm run build`, `npm run test:e2e`.
+- Before finishing: `npm run lint`, `npm test`, `npm run build`, `npm run test:e2e`, then `npm run test:speed` on its own.

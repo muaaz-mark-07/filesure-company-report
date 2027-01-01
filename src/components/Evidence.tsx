@@ -14,14 +14,18 @@ export function EvidenceProvider({ filings, children }: { filings: Filing[]; chi
   );
 }
 
+const FLAG_LIMIT = 12;
+
 /** Flags that open the source record behind a statement. Records sharing an ID share a flag. */
 export function Flags({ keys }: { keys: string[] }) {
   const { byKey, open } = useEvidence();
+  const [all, setAll] = useState(false);
   const ids = [...new Set(keys.map((key) => byKey.get(key)?.id).filter((id) => id !== undefined))];
   if (!ids.length) return null;
   return (
     <span className="flags">
-      {ids.map((id) => <button key={id} type="button" className="flag" aria-label={`Open filing ${id}`} onClick={() => open(id)}>{id}</button>)}
+      {(all ? ids : ids.slice(0, FLAG_LIMIT)).map((id) => <button key={id} type="button" className="flag" aria-label={`Open filing ${id}`} onClick={() => open(id)}>{id}</button>)}
+      {!all && ids.length > FLAG_LIMIT && <button type="button" className="link" onClick={() => setAll(true)}>Show all {ids.length.toLocaleString("en-IN")} filings</button>}
     </span>
   );
 }

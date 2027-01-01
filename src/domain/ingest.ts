@@ -1,17 +1,15 @@
-import { z } from "zod";
+import * as z from "zod/mini";
+import { parseJson, type WrittenNumbers } from "./decimal";
+import { loanReference } from "./loans";
 import { parseDate, parseFinancialYear, parseUnit, SUPPORTED_UNITS, toMoney } from "./normalize";
 import type { RuleId } from "./ruleInfo";
 import type { Filing, FilingDetail, Issue } from "./types";
 
-const baseSchema = z.looseObject({
-  id: z.string().trim().min(1),
-  form: z.string().trim().min(1),
-  filed: z.string().trim().min(1),
-});
+const text = z.string().check(z.trim(), z.minLength(1));
+const baseSchema = z.looseObject({ id: text, form: text, filed: text });
 
 const amount = z.number();
-const wholeCount = z.number().int().nonnegative();
-const text = z.string().trim().min(1);
+const wholeCount = z.int().check(z.nonnegative());
 
 const KINDS: Record<string, FilingDetail["kind"]> = {
   "incorporation": "incorporation",
@@ -36,8 +34,9 @@ export type IngestResult = ({ ok: true } & Ingested) | { ok: false; title: strin
 export function ingest(source: string): IngestResult {
   if (!source.trim()) return { ok: false, title: "The filings file is empty", detail: "Add a JSON file with a company name and a list of filings, then reload." };
   let json: unknown;
+  let written: WrittenNumbers;
   try {
-    json = JSON.parse(source);
+    ({ json, written } = parseJson(source));
   } catch (error) {
     return { ok: false, title: "The filings file is not valid JSON", detail: `Fix the syntax and reload. The parser said: ${(error as Error).message}` };
   }
@@ -59,12 +58,12 @@ export function ingest(source: string): IngestResult {
     ok: true,
     company: company.success ? company.data : "Company name unavailable",
     note: note.success ? note.data : null,
-    filings: top.data.filings.map((raw, index) => readRecord(raw, index + 1, issues)),
+    filings: top.data.filings.map((raw, index) => readRecord(raw, index + 1, issues, raw && typeof raw === "object" ? written.get(raw) ?? {} : {})),
     issues,
   };
 }
 
-function readRecord(raw: unknown, position: number, issues: Issue[]): Filing {
+function readRecord(raw: unknown, position: number, issues: Issue[], written: Filing["written"]): Filing {
   const base = baseSchema.safeParse(raw);
   const loose = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const str = (value: unknown, fallback: string) => (typeof value === "string" && value.trim() ? value.trim() : fallback);
@@ -78,7 +77,7 @@ function readRecord(raw: unknown, position: number, issues: Issue[]): Filing {
 
   const filing: Filing = {
     key, position, id, form: str(loose.form, "Unknown form"), filed: null, filedRaw: str(loose.filed, "Not given"), fy: null,
-    detail: { kind: "unknown" }, status: "used", statusReason: "Read and used as filed.", related: [], raw,
+    detail: { kind: "unknown" }, status: "used", statusReason: "Read and used as filed.", related: [], raw, written,
   };
 
   if (!base.success) {
@@ -98,18 +97,34 @@ function readRecord(raw: unknown, position: number, issues: Issue[]): Filing {
   }
 
   /** Reads one field. A missing or wrong-typed value becomes null and is reported, never zero. */
-  const field = <T,>(name: string, schema: z.ZodType<T>): T | null => {
+  const field = <T,>(name: string, schema: z.ZodMiniType<T>): T | null => {
     const result = schema.safeParse(loose[name]);
-    if (result.success) return result.data;
+    if (result.success && !(name in written)) return result.data;
     const missing = loose[name] == null || loose[name] === "";
     problem("field-unusable", `${id} has no usable ${name.replace("_inr", "").replaceAll("_", " ")}`,
-      missing ? `The “${name}” field is missing or blank.` : `The “${name}” field holds ${JSON.stringify(loose[name])}, which is not the expected kind of value.`,
+      missing ? `The “${name}” field is missing or blank.` : `The “${name}” field holds ${written[name] ?? JSON.stringify(loose[name])}, which is not the expected kind of value.`,
       "The value is shown as unavailable, not as zero.", "The original entry is unchanged.");
     return null;
   };
   const money = (name: string, unit: string) => {
-    const value = field(name, amount);
-    return value === null ? null : toMoney(value, unit);
+    const label = name.replace("_inr", "").replaceAll("_", " ");
+    const digits = name in written ? written[name]! : field(name, amount);
+    if (digits === null && !(name in written)) return null;
+    const result = digits === null ? null : toMoney(digits, unit);
+    if (!result) {
+      problem("amount-precision", `${id} has a ${label} too long to convert exactly`, `The “${name}” field reads ${digits ?? String(loose[name])} ${unit}. Amounts are held exactly to the paisa, up to about ₹9 lakh crore.`,
+        "A rounded figure could be mistaken for the filed one.", "The value is shown as unavailable. It was not rounded to fit.");
+      return null;
+    }
+    if (result.rounded) {
+      issues.push({
+        id: `amount-rounded:${key}:${name}`, ruleId: "amount-rounded", group: "record", severity: "info", status: "informational",
+        title: `The ${label} in ${id} was rounded to the nearest paisa`, what: `The “${name}” field reads ${digits} ${unit}, which is finer than one paisa.`,
+        impact: "The converted amount differs from the filed one by half a paisa at most.", handling: "It was rounded to the nearest paisa, with halves rounded away from zero. The filed digits are kept.",
+        limitation: "Such fine detail may come from how the file was made.", evidence: [key], years: filing.fy === null ? [] : [filing.fy],
+      });
+    }
+    return result;
   };
 
   const kind = KINDS[filing.form.toLowerCase()] ?? "unknown";
@@ -136,7 +151,7 @@ function readRecord(raw: unknown, position: number, issues: Issue[]): Filing {
       break;
     case "loan_registered":
     case "loan_repaid":
-      filing.detail = { kind, lender: field("lender", text), amount: money("amount_inr", "rupees") };
+      filing.detail = { kind, lender: field("lender", text), amount: money("amount_inr", "rupees"), reference: loanReference(loose) };
       break;
     case "director_joined":
     case "director_left":
@@ -144,7 +159,7 @@ function readRecord(raw: unknown, position: number, issues: Issue[]): Filing {
       break;
     case "unknown":
       filing.status = "unclassified";
-      filing.statusReason = "This form type is not one the report can interpret. It is listed as filed.";
+      filing.statusReason = `“${filing.form}” is not a filing type this application recognises. It is kept as filed and not interpreted.`;
   }
   return filing;
 }

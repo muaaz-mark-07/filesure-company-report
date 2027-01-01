@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { steadierComparison } from "../src/domain/story";
+import { compare } from "../src/domain/analytics";
+import { describeBasis, steadierComparison } from "../src/domain/story";
 import { report, ruleIds, sampleText, year } from "./helpers";
 
 const r = report(sampleText);
@@ -26,7 +27,8 @@ describe("the supplied filings", () => {
 
   test("FY 2020-21 is a gap, not zero", () => {
     expect(year(r, 2020)).toMatchObject({ status: "missing", revenue: null, profit: null, marginPct: null });
-    expect(r.timeline.some((e) => e.kind === "missing_accounts" && e.fy === 2020)).toBe(true);
+    expect(issue("missing-year").years).toEqual([2020]);
+    expect(ids(issue("missing-year").evidence)).toEqual(["S1129", "S1171"]);
   });
 
   test("the year after the gap is not called year on year", () => {
@@ -58,9 +60,44 @@ describe("the supplied filings", () => {
     expect(year(r, 2023).revenue).toMatchObject({ rawAmount: 8.91, rawUnit: "lakhs", paise: 89_100_000 });
   });
 
-  test("the loan dates are questioned using filing dates only", () => {
-    expect(ids(issue("loan-filing-order").evidence)).toEqual(["S1190", "S1102", "S1171", "S1204"]);
-    expect(issue("loan-filing-order").limitation).toMatch(/filing dates/);
+  test("the timeline holds only source filings, on their own filing dates", () => {
+    expect(r.timeline).toHaveLength(18); // 19 records, one of them a repeat
+    for (const e of r.timeline) expect(e.date).toBe(r.filings.find((f) => f.key === e.key)!.filed);
+    expect(r.timeline.some((e) => e.date?.endsWith("-12-31"))).toBe(false);
+  });
+
+  test("the loan dates are a possible discrepancy, not a link", () => {
+    const loan = issue("loan-date-possible");
+    expect(ids(loan.evidence)).toEqual(["S1190", "S1102"]);
+    expect(loan.what).toMatch(/No loan reference connects them/);
+    expect(loan.limitation).toMatch(/Do not assume these are the same loan.*Filing dates are not the dates money moved/);
+    expect(JSON.stringify(loan)).not.toMatch(/S1171|S1204|number/);
+  });
+
+  test("the other unit is offered as hypothetical and used nowhere", () => {
+    expect(issue("unit-worth-checking").hypothetical).toMatch(/If the same number were in crores, it would be ₹8.91 crore.*not a corrected figure/);
+    expect(issue("unit-worth-checking").what).not.toContain("crores would");
+    expect(JSON.stringify([r.periods, r.story, r.timeline, r.coverage])).not.toContain("8.91 crore");
+  });
+
+  test("coverage is counted from the file", () => {
+    expect(r.coverage.rows.map((c) => [c.id, c.records, c.state, c.gaps])).toEqual([
+      ["accounts", 10, "partial", [2020]], ["returns", 3, "partial", [2018, 2019, 2020, 2021, 2023, 2024]],
+      ["directors", 2, "recorded", []], ["loans", 2, "recorded", []], ["unknown", 0, "clear", []], ["unusable", 0, "clear", []],
+    ]);
+    expect(r.assessment.state).toBe("partial");
+  });
+
+  test("comparisons are described by what they compare", () => {
+    const basis = (fy: number, from?: number) => {
+      const change = from === undefined ? year(r, fy).revenueChange! : compare(year(r, from), year(r, fy), "revenue")!;
+      const { kind, review } = describeBasis(change, r.periods, [2023]);
+      return [kind, review];
+    };
+    expect(basis(2022)).toEqual(["consecutive", []]);
+    expect(basis(2021)).toEqual(["previous_available", []]);
+    expect(basis(2024)).toEqual(["consecutive", [2023]]);
+    expect(basis(2024, 2022)).toEqual(["chosen", []]);
   });
 
   test("same-day director changes are two events", () => {
@@ -73,7 +110,7 @@ describe("the supplied filings", () => {
   });
 
   test("nothing else is raised", () => {
-    expect(ruleIds(r).sort()).toEqual(["duplicate-record", "large-revenue-change", "large-revenue-change", "large-revenue-change", "loan-filing-order", "missing-annual-returns", "missing-year", "mixed-units", "profit-to-loss", "revision-applied", "short-first-year", "unit-worth-checking"]);
+    expect(ruleIds(r).sort()).toEqual(["duplicate-record", "large-revenue-change", "large-revenue-change", "large-revenue-change", "loan-date-possible", "missing-annual-returns", "missing-year", "mixed-units", "profit-to-loss", "revision-applied", "short-first-year", "unit-worth-checking"]);
   });
 
   test("the story covers the start, money, events, latest position and limits", () => {

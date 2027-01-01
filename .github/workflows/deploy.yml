@@ -4,13 +4,10 @@ on:
     branches: [main]
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: "${{ steps.page.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,10 +16,36 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-        env: { PW_CHANNEL: chromium }
+      # Lets anyone check which commit the public page was built from.
+      - run: echo "{\"commit\":\"$GITHUB_SHA\"}" > dist/version.json
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist }
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
+
+  # Each browser tests the same files that will be published.
+  browsers:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { project: [chromium, firefox, webkit, speed] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: npx playwright install --with-deps ${{ matrix.project == 'speed' && 'chromium' || matrix.project }}
+      - run: npx playwright test --project=${{ matrix.project }}
+        env: { PW_CHANNEL: chromium }
+
+  deploy:
+    needs: [build, browsers]
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.page.outputs.page_url }}" }
+    steps:
       - id: page
         uses: actions/deploy-pages@v4

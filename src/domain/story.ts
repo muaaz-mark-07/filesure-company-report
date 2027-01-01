@@ -1,7 +1,8 @@
 import { compare } from "./analytics";
 import { config } from "./config";
+import { sameDecimal } from "./decimal";
 import { count, fyLabel, inr, list, longDate, percent, plural } from "./format";
-import type { Change, Filing, Issue, Period, Statement, Story, TimelineEvent } from "./types";
+import type { Change, Filing, Issue, Money, Period, Statement, Story, TimelineEvent } from "./types";
 
 const upDown = (pct: number) => (pct === 0 ? "unchanged" : `${pct > 0 ? "up" : "down"} ${percent(Math.abs(pct))}`);
 
@@ -79,14 +80,15 @@ export function buildStory(filings: Filing[], periods: Period[], issues: Issue[]
 
   const cautions: string[] = [];
   if (doubtful?.revenue) {
-    cautions.push(`${fyLabel(doubtful.fy)} reports revenue of only ${inr(doubtful.revenue.paise)}, far from the years on either side. The filing may state the wrong unit, and the file does not establish the reason.`);
+    cautions.push(`${fyLabel(doubtful.fy)} reports revenue of only ${inr(doubtful.revenue.paise)}, far from the years on either side. The unit is worth checking. The file does not establish the reason.`);
   }
   const missing = periods.filter((p) => p.status === "missing");
   if (missing.length) cautions.push(`No accounts are available for ${list(few(missing.map((p) => fyLabel(p.fy)), (n) => `${n} of the years in between`))}.`);
-  if (!now) cautions.push("The file has no usable accounts, so revenue and profit are not shown.");
-  if (cautions.length) statements.push({ title: "Read with care", text: cautions.join(" "), evidence: doubtful ? [doubtful.chosen!] : [], caution: true });
+  if (!filings.length) cautions.push("The file lists no filings, so nothing can be said about this company.");
+  else if (!now) cautions.push("The file has no usable accounts, so revenue and profit are not shown.");
+  if (cautions.length) statements.push({ title: "Read with care", text: cautions.join(" "), evidence: [...new Set([...(doubtful ? [doubtful.chosen!] : []), ...issues.filter((i) => i.ruleId === "missing-year").slice(0, 3).flatMap((i) => i.evidence)])], caution: true });
 
-  let headline = "No yearly figures are available in these filings.";
+  let headline = filings.length ? "No yearly figures are available in these filings." : "This file contains no filings.";
   if (first && latest) {
     headline = first === latest
       ? `Reported revenue was ${inr(latest.revenue!.paise)} in ${fyLabel(latest.fy)}, the only year with accounts.`
@@ -102,6 +104,17 @@ export function steadierComparison(periods: Period[], issues: Issue[]): Change |
   if (!latest || !doubtful) return null;
   const earlier = periods.findLast((p) => p.revenue && p.fy < doubtful.years[0]!);
   return earlier ? compare(earlier, latest, "revenue") : null;
+}
+
+/** The amount exactly as filed, with its own unit. */
+export const asFiled = (m: Money) => `${sameDecimal(m.written, String(m.rawAmount)) ? m.rawAmount.toLocaleString("en-IN", { maximumFractionDigits: 20 }) : m.written} ${m.rawUnit}`;
+
+/** How a comparison may be described, so that a gap or a doubtful year is never read as plain growth. */
+export function describeBasis(change: Change, periods: Period[], flagged: number[]): { kind: "consecutive" | "previous_available" | "chosen"; label: string; review: number[] } {
+  const previous = periods.find((p) => p.fy === change.to)?.revenueChange?.from === change.from;
+  const kind = change.kind === "yoy" ? "consecutive" : previous ? "previous_available" : "chosen";
+  const label = { consecutive: "Year on year", previous_available: "Previous available year", chosen: "Earlier year, not year on year" }[kind];
+  return { kind, label, review: flagged.filter((fy) => fy === change.from || fy === change.to) };
 }
 
 function accountsText(f: Filing, period: Period | undefined): string {
@@ -124,21 +137,17 @@ function describe(f: Filing, period: Period | undefined): { title: string; text:
     case "loan_repaid": return { title: "Loan repayment filed", text: `${d.amount ? inr(d.amount.paise) : "Amount unavailable"}${d.lender ? ` to ${d.lender}` : ""}.` };
     case "director_joined": return { title: "Director joined", text: `${d.name ?? "Name unavailable"}.` };
     case "director_left": return { title: "Director left", text: `${d.name ?? "Name unavailable"}.` };
-    case "unknown": return { title: f.form, text: "The report does not interpret this type of filing. Open it to see the record." };
+    case "unknown": return { title: f.form, text: "This type of filing is not recognised, so it was not interpreted. Open it to see the record." };
   }
 }
 
 export function buildTimeline(filings: Filing[], periods: Period[], issues: Issue[]): TimelineEvent[] {
-  const review = new Set(issues.filter((i) => ["unit-worth-checking", "loan-filing-order", "accounts-before-year-end"].includes(i.ruleId)).map((i) => i.evidence[0]));
+  const review = new Set(issues.filter((i) => ["unit-worth-checking", "loan-filing-order", "loan-date-possible", "accounts-before-year-end"].includes(i.ruleId)).map((i) => i.evidence[0]));
   const events: TimelineEvent[] = filings.filter((f) => f.status !== "duplicate" && f.status !== "invalid").map((f) => ({
     key: f.key, date: f.filed, kind: f.detail.kind, fy: f.fy, ...describe(f, periods.find((p) => p.fy === f.fy)),
     evidence: [f.key, ...f.related.filter((key) => filings.some((g) => g.key === key && g.status === "duplicate"))],
     tag: review.has(f.key) ? "Needs review" : f.status === "conflict" ? "Records disagree" : f.status === "superseded" ? "Later revised" : null,
   }));
-  for (const p of periods.filter((q) => q.status === "missing")) {
-    // Placed at the end of the calendar year in which accounts would normally arrive.
-    events.push({ key: `missing:${p.fy}`, date: `${p.fy + 1}-12-31`, kind: "missing_accounts", fy: p.fy, title: `No accounts for ${fyLabel(p.fy)}`, text: "None are in this file, so the year is left blank.", evidence: [], tag: null });
-  }
   const order = (e: TimelineEvent) => e.date ?? "9999";
   return events.sort((a, b) => order(a).localeCompare(order(b)));
 }

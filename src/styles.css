@@ -63,6 +63,9 @@ nav a[aria-current] { background: var(--accent-wash); color: var(--accent-dark);
   .term-note { inset: auto; margin: 6px 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block; }
 }
 .badge { display: inline-block; padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--page); color: var(--muted); font-size: 0.8125rem; font-weight: 500; line-height: 1.5; white-space: nowrap; }
+.basis { display: flex; flex-wrap: wrap; gap: 6px; }
+.basis .badge { white-space: normal; }
+.link { min-height: 26px; padding: 0 4px; border: 0; background: none; color: var(--accent); font-size: 0.875rem; text-decoration: underline; text-underline-offset: 0.2em; }
 .badge.review { border-color: var(--review-line); background: var(--review-wash); color: var(--review); }
 .button, .field :is(input, select), nav a, .chips button, .flag { transition: background-color 150ms, border-color 150ms, color 150ms; }
 
@@ -87,6 +90,7 @@ nav a[aria-current] { background: var(--accent-wash); color: var(--accent-dark);
 .facts small { font-weight: 400; }
 .panel h2 { font-size: 1.125rem; letter-spacing: 0; }
 .metrics { display: flex; flex-wrap: wrap; gap: 8px 36px; margin-top: 12px; }
+.metrics small { font-weight: 400; letter-spacing: 0; }
 .metrics dd { font-size: 1.5rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.015em; }
 .context { margin-top: 10px; color: var(--muted); font-size: 0.9375rem; }
 .story-grid { margin-top: 64px; gap: 48px; }
@@ -157,9 +161,12 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .numbers :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5)):not([colspan]) { padding-right: 28px; text-align: right; }
 .numbers .absent td { color: var(--muted); text-align: left !important; }
 .numbers .review { background: var(--review-wash); }
-.numbers .review small { color: var(--review); }
+.numbers :is(.review small, .warn) { color: var(--review); }
 .readings { margin-top: 12px; font-size: 0.9375rem; }
 .readings :is(th, td) { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
+
+/* Amounts must never split in the middle of a number. */
+.year-panel .readings :is(th, td) { overflow-wrap: break-word; }
 
 /* Timeline */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 24px 8px; }
@@ -174,7 +181,6 @@ summary.event:hover { background: #eaeeed; }
 summary.event::after, .finding summary::after { content: ""; align-self: center; justify-self: center; width: 9px; height: 9px; border: solid var(--accent); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
 details[open] > summary.event::after, .finding[open] > summary::after { rotate: 225deg; translate: 0 3px; }
 .event-icon { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--accent); }
-.event.missing .event-icon { border-style: dashed; border-color: var(--line-strong); color: var(--muted); }
 .event-main { display: grid; gap: 2px; max-width: 68ch; }
 .event-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; }
 .event-meta { color: var(--muted); font-size: 0.875rem; }
@@ -185,6 +191,16 @@ details[open] > summary.event::after, .finding[open] > summary::after { rotate: 
 pre { margin: 8px 0 0; padding: 12px 14px; overflow-x: auto; border-radius: var(--radius); background: var(--page); font-size: 0.875rem; line-height: 1.5; }
 
 /* Data quality */
+.assessment { display: flex; gap: 12px; margin-top: 24px; }
+.assessment svg { margin-top: 2px; color: var(--accent); }
+.assessment p { max-width: 68ch; }
+.assessment:not(.clear, .assessed) { border-color: var(--review-line); background: var(--review-wash); }
+.assessment:not(.clear, .assessed) svg { color: var(--review); }
+.coverage { margin-top: 40px; scroll-margin-top: 84px; }
+.coverage table { margin-top: 12px; }
+.coverage td:nth-child(2) { font-variant-numeric: tabular-nums; }
+.coverage .flags { margin-top: 4px; }
+.hypothetical { margin-top: 2px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
 .split { gap: 8px 32px; margin-top: 40px; }
 .split-head h3 { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; }
 .split-head p { margin-top: 4px; color: var(--muted); }
@@ -244,6 +260,7 @@ footer { padding-block: 28px; background: var(--ink); color: #dfe5ec; font-size:
   .toolbar { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); }
   .toolbar .grow { grid-column: auto; }
 }
+@media (min-width: 720px) and (max-width: 899px) { .brand span { display: none; } }
 @media (max-width: 719px) {
   :root { scroll-padding-top: 116px; }
   h1 { font-size: 2rem; }
@@ -273,16 +290,16 @@ footer { padding-block: 28px; background: var(--ink); color: #dfe5ec; font-size:
   .stack > tbody > tr > .record-row > td { display: block; }
   .stack td[data-label]::before { content: attr(data-label); color: var(--muted); }
   .stack td small { width: 100%; }
+  .coverage .stack > tbody > tr > .wide { display: block; text-align: left; }
   .stack .record { width: 100%; text-align: left; }
   .register .open { border-bottom: 0; }
 }
+@media (max-width: 400px) { nav a { padding-inline: 3px; font-size: 0.8125rem; letter-spacing: -0.02em; } }
 @media (max-width: 360px) {
-  nav a { padding-inline: 5px; font-size: 0.8125rem; letter-spacing: -0.02em; }
   .panel { padding-inline: 10px; }
   .year-panel { padding: 0; }
-  /* Amounts must never split in the middle of a number. */
   .year-panel .readings { font-size: 0.8125rem; }
-  .year-panel .readings :is(th, td) { padding-right: 8px; overflow-wrap: break-word; }
+  .year-panel .readings :is(th, td) { padding-right: 8px; }
   .year-panel .readings small { font-size: 0.8125rem; }
   .financial-grid { padding-inline: 8px; }
   .chart { --axis: 50px; }

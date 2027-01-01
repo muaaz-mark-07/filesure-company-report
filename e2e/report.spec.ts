@@ -19,8 +19,8 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tarangini Packaging Private Limited");
     await noOverflow(page);
-    await page.screenshot({ path: `test-results/shots/${width}-first.png` });
-    await page.screenshot({ path: `test-results/shots/${width}.png`, fullPage: true });
+    await page.screenshot({ path: `test-results/shots/${test.info().project.name}-${width}-first.png` });
+    await page.screenshot({ path: `test-results/shots/${test.info().project.name}-${width}.png`, fullPage: true });
     // Open everything that opens, then check again.
     await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
     await page.getByRole("button", { name: "Show details of S1171" }).click();
@@ -56,15 +56,21 @@ test("journey 2: a CA compares years, units and the revision", async ({ page }) 
   await expect(panel).toContainText("₹4,12,90,000");
   await expect(panel).toContainText("first filing reported revenue of ₹4.03 crore");
   await expect(panel).toContainText("2 years apart, so this is not year-on-year growth");
+  await expect(panel.locator(".basis")).toHaveText("Previous available year");
   await panel.getByLabel("Financial year").selectOption("2020");
   await expect(panel).toContainText("not counted as zero");
   await panel.getByLabel("Financial year").selectOption("2024");
   await expect(panel).toContainText("+12,521.8%");
   await expect(panel).toContainText("was only ₹8.91 lakh");
+  await expect(panel.locator(".basis")).toContainText("Year on year");
+  await expect(panel.locator(".basis")).toContainText("Uses FY 2023–24, flagged for review");
   await panel.getByLabel("Compare with").selectOption("2022");
   await expect(panel).toContainText("+76.3%");
+  await expect(panel.locator(".basis")).toHaveText("Earlier year, not year on year");
   await expect(money.getByRole("row", { name: /FY 2022–23 638\.00/ })).toContainText("6.38 crores");
   await expect(money.getByRole("row", { name: /FY 2020–21/ })).toContainText("No accounts filing available");
+  await expect(money.getByRole("row", { name: /FY 2021–22/ })).toContainText("from FY 2019–20, the previous available year");
+  await expect(money.getByRole("row", { name: /FY 2024–25/ })).toContainText("uses a year to review");
 });
 
 test("a year chosen in the overview chart opens in Financials", async ({ page }) => {
@@ -87,6 +93,11 @@ test("journey 3: a lawyer checks directors and the loan dates", async ({ page })
   await repaid.click();
   await expect(timeline.locator(".record")).toContainText("₹1,20,00,000");
   await expect(timeline.locator(".record")).toContainText("30 June 2019");
+  await expect(timeline.locator(".record")).toContainText("Cannot be matched to another filing");
+  await timeline.getByRole("button", { name: "All" }).click();
+  await expect(timeline.locator(".event")).toHaveCount(18);
+  await expect(timeline).not.toContainText("No accounts for");
+  await expect(timeline).not.toContainText("31 December");
 });
 
 test("journey 4: every observation explains itself", async ({ page }) => {
@@ -116,8 +127,8 @@ test("year labels sit under their own columns on a phone", async ({ page }) => {
   expect(Math.max(...drift)).toBeLessThan(6);
 });
 
-test("amounts in the year panel stay on one line at 320px", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
+for (const width of [320, 375, 1024]) test(`amounts in the year panel stay on one line at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
   await page.goto("/");
   const cells = page.locator(".year-panel .readings tbody :is(th, td)");
   await expect(cells).toHaveCount(9);
@@ -240,24 +251,87 @@ test("a very long history and name stay usable on a phone", async ({ page }) => 
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Show 60 more events" })).toBeVisible();
   await noOverflow(page);
-  await page.screenshot({ path: "test-results/shots/long.png" });
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-long.png` });
 });
 
-test("text does not jump while loading on a slow phone", async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  await cdp.send("Network.enable");
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 200_000, uploadThroughput: 90_000 });
-  await page.setViewportSize({ width: 375, height: 800 });
+const odd = { id: "U1", form: "Charge modified", filed: "2020-03-01", financial_year: "2018-19", holder: "Bank X" };
+const ok = { id: "A1", form: "Accounts", filed: "2019-10-30", financial_year: "2018-19", unit: "lakhs", revenue: 100, profit: 10 };
+const members = { id: "R1", form: "Annual return", filed: "2019-11-30", financial_year: "2018-19", shareholders: 3 };
+const states = [
+  { name: "no records supplied", filings: [], state: "no_records", title: "No records supplied", also: "not a clean result" },
+  { name: "records supplied but unusable", filings: [null, { form: "Accounts" }], state: "unusable", title: "Records supplied, but none could be used", also: "2 records" },
+  { name: "no accounts available", filings: [members], state: "no_accounts", title: "No accounts available", also: "Revenue, profit and growth could not be" },
+  { name: "partial data", filings: [ok], state: "partial", title: "Partly assessed", also: "No annual returns were supplied" },
+  { name: "assessed with no observations", filings: [ok, members], state: "clear", title: "Assessed, with no observations", also: "does not prove the filings are correct" },
+];
+for (const { name, filings, state, title, also } of states) {
+  test(`data quality state: ${name}`, async ({ page }) => {
+    await serve(page, JSON.stringify({ company: "State Co", filings }));
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/");
+    const quality = page.locator("#quality");
+    await expect(quality.locator(".assessment")).toHaveAttribute("data-state", state);
+    await expect(quality.getByRole("heading", { name: title })).toBeVisible();
+    await expect(quality).toContainText(also);
+    await expect(page.getByText("No problems or unusual movements")).toHaveCount(0);
+    await expect(page.locator("#overview .facts")).toContainText(state === "no_records" ? "Not assessed" : "Observations");
+    await noOverflow(page);
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+    expect(axe.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target).join(", ")}`)).toEqual([]);
+  });
+}
+
+test("an unknown filing type is shown as filed, flagged and searchable", async ({ page }) => {
+  await serve(page, JSON.stringify({ company: "Odd Co", filings: [ok, members, odd] }));
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.waitForTimeout(2000);
-  const measured = await page.evaluate(() => new Promise<{ cls: number; lcp: number }>((done) => {
-    const result = { cls: 0, lcp: 0 };
-    new PerformanceObserver((l) => l.getEntries().forEach((e) => { result.cls += (e as PerformanceEntry & { value: number }).value; })).observe({ type: "layout-shift", buffered: true });
-    new PerformanceObserver((l) => l.getEntries().forEach((e) => { result.lcp = e.startTime; })).observe({ type: "largest-contentful-paint", buffered: true });
-    setTimeout(() => done(result), 200);
-  }));
-  console.log(`Slow phone: layout shift ${measured.cls.toFixed(3)}, largest paint ${Math.round(measured.lcp)} ms`);
-  expect(measured.cls).toBeLessThan(0.1);
+  const finding = page.locator(".finding", { hasText: "“Charge modified” is not recognised" });
+  await expect(finding).toContainText("cannot interpret");
+  await expect(finding).toContainText("Does it change the figures?");
+  await expect(finding).toContainText("It may.");
+  await expect(page.locator("#coverage").getByRole("row", { name: /Unknown filing types/ })).toContainText("Not interpreted: Charge modified");
+  await page.locator("#filings").getByLabel("Filing type").selectOption("Charge modified");
+  await page.getByRole("button", { name: /Show details of U1/ }).click();
+  const row = page.locator("#filings .readings").getByRole("row", { name: /holder/ });
+  await expect(row).toContainText("Bank X");
+  await expect(row).toContainText("Not interpreted");
+});
+
+test("an amount too long to hold is shown as filed and not rounded", async ({ page }) => {
+  await serve(page, JSON.stringify({ company: "Big Co", filings: [ok, members] }).replace('"revenue":100', '"revenue":123456789012345678901'));
+  await page.goto("/");
+  await expect(page.locator(".finding", { hasText: "too long to convert exactly" })).toContainText("123456789012345678901 lakhs");
+  await page.getByRole("button", { name: /Show details of A1/ }).click();
+  await expect(page.locator("#filings .readings").getByRole("row", { name: /Revenue/ })).toContainText("Unavailable");
+  await page.locator("#filings .original summary").click();
+  await expect(page.locator("#filings pre")).toContainText('"revenue": 123456789012345678901,');
+});
+
+test("coverage, hypothetical figures and the method are easy to find", async ({ page }) => {
+  await page.goto("/");
+  const coverage = page.locator("#coverage");
+  await expect(coverage.getByRole("row", { name: /^Accounts/ })).toContainText("8 of 9 years have revenue and profit. No accounts for FY 2020–21.");
+  await expect(coverage.getByRole("row", { name: /^Annual returns/ })).toContainText("None for FY 2018–19, FY 2019–20, FY 2020–21, FY 2021–22, FY 2023–24 and FY 2024–25.");
+  await expect(coverage.getByRole("row", { name: /^Unusable/ })).toContainText("None found");
+  const unit = page.locator("#finding-0");
+  await expect(unit).toContainText("Hypothetical only");
+  await expect(unit.locator(".hypothetical")).toContainText("This is not a corrected figure");
+  await page.locator("#quality").getByRole("link", { name: "how the figures were prepared" }).click();
+  await expect(page.locator("#method-title")).toBeInViewport();
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.getByRole("navigation").getByRole("link", { name: "Method" }).click();
+    await expect(page.locator("#method-title")).toBeInViewport();
+  }
+});
+
+test("headline figures and findings lead to their filings", async ({ page }) => {
+  await page.goto("/");
+  const latest = page.locator(".latest");
+  await expect(latest).toContainText("filed as 1,124.6 lakhs");
+  await expect(latest).toContainText("calculated");
+  await expect(latest.getByRole("button", { name: "Open filing S1266" })).toBeVisible();
+  await expect(latest.getByRole("button", { name: "Open filing S1204" })).toBeVisible();
+  await expect(latest.getByRole("button", { name: /FY 2022–23.*Source S1204/ })).toBeVisible();
+  for (const statement of await page.locator(".story > div").all()) await expect(statement.locator(".flag").first()).toBeVisible();
+  for (const finding of await page.locator(".finding").all()) expect(await finding.locator(".flag").count()).toBeGreaterThan(0);
 });

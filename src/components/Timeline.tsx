@@ -11,13 +11,13 @@ import { Text } from "./Text";
 
 export function Timeline({ report }: { report: Report }) {
   const [category, setCategory] = useState("All");
-  const categories = useMemo(() => [...groupBy(report.timeline.filter((e) => e.kind !== "missing_accounts"), (e) => CATEGORY[e.kind])].map(([name, events]) => ({ name, total: events.length })), [report]);
+  const categories = useMemo(() => [...groupBy(report.timeline, (e) => CATEGORY[e.kind])].map(([name, events]) => ({ name, total: events.length })), [report]);
   const events = useMemo(() => report.timeline.filter((e) => category === "All" || CATEGORY[e.kind] === category), [report, category]);
   const undated = events.filter((e) => !e.date);
   return (
     <section id="timeline" className="section" aria-labelledby="timeline-title">
       <h2 id="timeline-title">Timeline</h2>
-      <p className="lead">Events are placed by the date they were filed, which can be later than the day they happened. Open one to see the filing.</p>
+      <p className="lead">Events are placed by the date they were filed, which can be later than the day they happened. Open one to see the filing. Years without accounts are not events, so they are listed under <a href="#coverage">what the file covers</a>.</p>
       {!report.timeline.length ? <p>There are no filings to place on a timeline.</p> : (
         <>
           <div className="chips" role="group" aria-label="Show events about">
@@ -49,11 +49,10 @@ function Event({ event: e }: { event: TimelineEvent }) {
       <span className="event-main">
         <span className="event-title"><Text>{e.title}</Text>{e.tag && <span className={e.tag === "Later revised" ? "badge" : "badge review"}>{e.tag}</span>}</span>
         <span><Text>{e.text}</Text></span>
-        {e.evidence.length > 0 && <span className="event-meta">{e.date ? `Filed ${longDate(e.date)}` : "Filing date unavailable"} as {byKey.get(e.key)!.id}</span>}
+        <span className="event-meta">{e.date ? `Filed ${longDate(e.date)}` : "Filing date unavailable"} as {byKey.get(e.key)!.id}</span>
       </span>
     </>
   );
-  if (!e.evidence.length) return <li><div className="event missing">{body}</div></li>;
   return (
     <li>
       <details onToggle={(t) => setOpen(t.currentTarget.open)}>

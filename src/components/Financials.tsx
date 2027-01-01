@@ -2,8 +2,8 @@ import { useState } from "react";
 import { compare } from "../domain/analytics";
 import { config } from "../domain/config";
 import { count, fyLabel, inLakh, inr, inrFull, percent } from "../domain/format";
-import { profitPhrase } from "../domain/story";
-import type { Change, Money, Period, Report } from "../domain/types";
+import { asFiled, describeBasis, profitPhrase } from "../domain/story";
+import type { Change, Period, Report } from "../domain/types";
 import { Flags } from "./Evidence";
 import { useEvidence } from "./evidenceContext";
 import { Icon } from "./Icon";
@@ -25,7 +25,7 @@ export function Financials({ report, flagged, year, onYear, onIssue }: Props) {
       <p className="lead">Each measure has its own chart and scale. Select a <Term name="year">financial year</Term> to see what was filed.</p>
       <div className="financial-grid">
         <div className="first-chart"><YearChart {...chart} metric="revenue" height={220} /></div>
-        <YearPanel key={year} report={report} period={periods.find((p) => p.fy === year)!} onYear={onYear} onIssue={onIssue} />
+        <YearPanel key={year} report={report} flagged={flagged} period={periods.find((p) => p.fy === year)!} onYear={onYear} onIssue={onIssue} />
         <div><YearChart {...chart} metric="profit" height={150} /></div>
         <div><YearChart {...chart} metric="margin" height={130} /><ChartKey flagged={flagged} gaps={periods.some((p) => p.status !== "reported")} /></div>
       </div>
@@ -34,24 +34,23 @@ export function Financials({ report, flagged, year, onYear, onIssue }: Props) {
   );
 }
 
-const asFiled = (m: Money) => `${m.rawAmount.toLocaleString("en-IN", { maximumFractionDigits: 20 })} ${m.rawUnit}`;
-
 /** Explains a change in words, including what it is measured against and when a percentage would mislead. */
 function changeSentence(change: Change, from: Period, to: Period): string {
   const size = `${change.diffPaise < 0 ? "fell" : change.diffPaise > 0 ? "rose" : "did not change"}${change.diffPaise ? ` by ${inr(Math.abs(change.diffPaise))}` : ""}`;
   const pct = change.pct !== null && change.diffPaise ? ` (${percent(change.pct, true)})` : "";
-  const basis = change.kind === "yoy" ? "This is a year-on-year change." : `These years are ${to.fy - from.fy} years apart, so this is not year-on-year growth.`;
+  const basis = change.kind === "yoy" ? "" : ` These years are ${to.fy - from.fy} years apart, so this is not year-on-year growth.`;
   const small = change.pct !== null && change.pct >= config.reviewRisePct ? ` The percentage is very large because revenue for ${fyLabel(from.fy)} was only ${inr(from.revenue!.paise)}.` : "";
-  return `Revenue ${size}${pct} from ${fyLabel(from.fy)}. ${basis}${small}${change.pctUnavailable ? ` ${change.pctUnavailable}` : ""}`;
+  return `Revenue ${size}${pct} from ${fyLabel(from.fy)}.${basis}${small}${change.pctUnavailable ? ` ${change.pctUnavailable}` : ""}`;
 }
 
-function YearPanel({ report, period: p, onYear, onIssue }: { report: Report; period: Period; onYear: (fy: number) => void; onIssue: (index: number) => void }) {
+function YearPanel({ report, flagged, period: p, onYear, onIssue }: { report: Report; flagged: number[]; period: Period; onYear: (fy: number) => void; onIssue: (index: number) => void }) {
   const { periods, issues } = report;
   const { byKey } = useEvidence();
   const earlier = periods.filter((q) => q.fy < p.fy && q.revenue);
   const [against, setAgainst] = useState(earlier.at(-1)?.fy);
   const from = earlier.find((q) => q.fy === against);
   const change = from && compare(from, p, "revenue");
+  const basis = change && describeBasis(change, periods, flagged);
   const profitChange = from && compare(from, p, "profit");
   const replaced = p.evidence.map((key) => byKey.get(key)!).filter((f) => f.status === "superseded");
   const notes = issues.flatMap((issue, index) => (issue.years.at(-1) === p.fy && issue.status === "review_required" ? [{ issue, index }] : []));
@@ -78,7 +77,7 @@ function YearPanel({ report, period: p, onYear, onIssue }: { report: Report; per
               {([["Revenue", p.revenue], [p.profit && p.profit.paise < 0 ? "Profit (a loss)" : "Profit", p.profit]] as const).map(([label, m]) => (
                 <tr key={label}><th scope="row">{label}</th><td>{m ? asFiled(m) : "Unavailable"}</td><td>{m ? <>{inrFull(m.paise)}<small>{inr(m.paise)}</small></> : "Unavailable"}</td></tr>
               ))}
-              <tr><th scope="row"><Term name="margin">Margin</Term></th><td>Not stated</td><td>{p.marginPct === null ? "Unavailable" : percent(p.marginPct)}<small>calculated</small></td></tr>
+              <tr><th scope="row"><Term name="margin">Margin</Term></th><td>Not stated</td><td>{p.marginPct === null ? "Unavailable" : percent(p.marginPct)}<small><Term name="calculated">calculated</Term></small></td></tr>
             </tbody>
           </table>
 
@@ -96,7 +95,11 @@ function YearPanel({ report, period: p, onYear, onIssue }: { report: Report; per
                 <label className="field">Compare with
                   <select value={against} onChange={(e) => setAgainst(Number(e.target.value))}>{earlier.map((q) => <option key={q.fy} value={q.fy}>{fyLabel(q.fy)}</option>)}</select>
                 </label>
-                <p aria-live="polite"><Text>{changeSentence(change, from, p)}</Text>{profitChange && <Text>{` The result went from ${profitPhrase(from.profit!.paise)} to ${profitPhrase(p.profit!.paise)}.`}</Text>}</p>
+                <p className="basis" aria-live="polite">
+                  <span className="badge">{basis!.label}</span>
+                  {basis!.review.length > 0 && <span className="badge review">Uses {basis!.review.map(fyLabel).join(" and ")}, flagged for review</span>}
+                </p>
+                <p aria-live="polite"><Text>{changeSentence(change, from, p)}</Text>{profitChange && <Text>{` The result went from ${profitPhrase(from.profit!.paise)} to ${profitPhrase(p.profit!.paise)}.`}</Text>} <Flags keys={change.evidence} /></p>
               </>
             ) : <p>{p.revenue ? "No earlier year has a revenue figure to compare with." : "Revenue is unavailable for this year."}</p>}
           </div>
@@ -111,7 +114,7 @@ function FiguresTable({ periods, flagged }: { periods: Period[]; flagged: number
   return (
     <>
       <h3 className="table-title">All years in one table</h3>
-      <p className="lead">Amounts are in ₹ lakh. A change is <Term name="yoy">year on year</Term> unless it says otherwise.</p>
+      <p className="lead">Revenue and profit are converted to ₹ lakh. Change and margin are <Term name="calculated">calculated</Term>. Each change says whether it is <Term name="yoy">year on year</Term>.</p>
       <table className="stack numbers">
         <thead><tr><th scope="col">Financial year</th><th scope="col">Revenue</th><th scope="col">Change in revenue</th><th scope="col">Profit</th><th scope="col">Margin</th><th scope="col">Revenue as filed</th><th scope="col">Filings</th></tr></thead>
         <tbody>
@@ -120,7 +123,8 @@ function FiguresTable({ periods, flagged }: { periods: Period[]; flagged: number
               <th scope="row">{fyLabel(p.fy)}{flagged.includes(p.fy) && <small>Needs review</small>}</th>
               <td data-label="Revenue, ₹ lakh">{p.revenue ? inLakh(p.revenue.paise) : "Unavailable"}</td>
               <td data-label="Change in revenue">{!p.revenueChange ? "–" : p.revenueChange.pct === null ? "Not calculated" : percent(p.revenueChange.pct, true)}
-                {p.revenueChange?.kind === "previous_available" && <small>from {fyLabel(p.revenueChange.from)}</small>}
+                {p.revenueChange && <small>{p.revenueChange.kind === "yoy" ? "year on year" : <>from <Text>{fyLabel(p.revenueChange.from)}</Text>, the previous available year</>}</small>}
+                {p.revenueChange && describeBasis(p.revenueChange, periods, flagged).review.length > 0 && <small className="warn">uses a year to review</small>}
                 {p.revenueChange?.pct != null && p.revenueChange.pct >= config.reviewRisePct && <small>small earlier figure</small>}</td>
               <td data-label="Profit, ₹ lakh">{p.profit ? inLakh(p.profit.paise) : "Unavailable"}{p.profit && p.profit.paise < 0 && <small>loss</small>}</td>
               <td data-label="Margin">{p.marginPct === null ? "–" : percent(p.marginPct)}</td>

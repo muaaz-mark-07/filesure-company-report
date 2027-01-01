@@ -1,4 +1,18 @@
-# Audit before the redesign
+# Audits
+
+## Data integrity review
+
+| Gap | Correction |
+|---|---|
+| Loans were paired by lender and amount, and filing ID numbers were used as a hint of order | Only a stated reference links loans. Otherwise: “possible date discrepancy”, or “cannot be matched” |
+| Missing years had an invented 31 December date in the timeline | Removed. Gaps are shown in coverage and data quality |
+| Unknown filing types raised nothing | One observation for each type, with its effect on the figures |
+| A file with no annual returns raised nothing | “Shareholder numbers are unavailable” |
+| An empty list of filings read “No problems found” | Six separate states, from no records to assessed with no observations |
+| Large amounts lost digits silently | Exact decimal conversion from the digits in the file |
+| Comparisons looked alike | Labelled year on year, previous available year or earlier year, and marked if a flagged year is used |
+
+## Before the redesign
 
 The first version was checked against the redesign brief on 1 January 2027.
 

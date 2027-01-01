@@ -9,7 +9,7 @@ import { Overview } from "./Overview";
 import { Timeline } from "./Timeline";
 import { useCurrentSection } from "./useCurrentSection";
 
-const SECTIONS = [["overview", "Overview"], ["financials", "Financials"], ["timeline", "Timeline"], ["quality", "Data quality"], ["filings", "Filings"]] as const;
+const SECTIONS = [["overview", "Overview"], ["financials", "Financials"], ["timeline", "Timeline"], ["quality", "Data quality"], ["filings", "Filings"], ["method", "Method"]] as const;
 const SECTION_IDS = SECTIONS.map(([id]) => id);
 
 export function ReportPage({ report }: { report: Report }) {
@@ -43,7 +43,7 @@ export function ReportPage({ report }: { report: Report }) {
         <Overview report={report} flagged={flagged} onYear={showYear} onIssue={openIssue} />
         <Financials report={report} flagged={flagged} year={year} onYear={setYear} onIssue={openIssue} />
         <Timeline report={report} />
-        <DataQuality issues={report.issues} opened={opened} onToggle={toggle} />
+        <DataQuality report={report} opened={opened} onToggle={toggle} />
         <Filings filings={report.filings} />
         <Method />
       </main>

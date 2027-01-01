@@ -1,5 +1,5 @@
 import { count, fyLabel, fyShort, inr, longDate, percent, plural } from "../domain/format";
-import { describeChange, steadierComparison } from "../domain/story";
+import { asFiled, describeChange, steadierComparison } from "../domain/story";
 import type { Report } from "../domain/types";
 import { Flags } from "./Evidence";
 import { Icon } from "./Icon";
@@ -9,7 +9,7 @@ import { YearChart } from "./YearChart";
 interface Props { report: Report; flagged: number[]; onYear: (fy: number) => void; onIssue: (index: number) => void }
 
 export function Overview({ report, flagged, onYear, onIssue }: Props) {
-  const { periods, story, filings, issues } = report;
+  const { periods, story, filings, issues, assessment } = report;
   const latest = periods.findLast((p) => p.revenue || p.profit);
   const steadier = steadierComparison(periods, issues);
   const review = issues.flatMap((issue, index) => (issue.status === "review_required" ? [{ issue, index }] : []));
@@ -31,8 +31,8 @@ export function Overview({ report, flagged, onYear, onIssue }: Props) {
           <dl className="facts">
             <div><dt>Filings read</dt><dd>{count(filings.length)}{repeats > 0 && <small>{plural(repeats, "duplicate")} counted once</small>}</dd></div>
             <div><dt>Years with accounts</dt><dd>{periods.length ? `${reported} of ${periods.length}` : "None"}{periods.length > 0 && <small>FY {fyShort(periods[0]!.fy)} to {fyShort(periods.at(-1)!.fy)}</small>}</dd></div>
-            <div><dt>Missing years</dt><dd>{gaps.length ? count(gaps.length) : "None"}{gaps.length > 0 && gaps.length <= 2 && <small>{gaps.map((p) => fyLabel(p.fy)).join(", ")}</small>}</dd></div>
-            <div><dt>Observations</dt><dd>{count(issues.length)}{review.length > 0 && <small><a href="#quality">{count(review.length)} to review</a></small>}</dd></div>
+            <div><dt>Missing years</dt><dd>{!periods.length ? "Unknown" : gaps.length ? count(gaps.length) : "None"}{gaps.length > 0 && gaps.length <= 2 && <small><a href="#coverage">{gaps.map((p) => fyLabel(p.fy)).join(", ")}</a></small>}</dd></div>
+            <div><dt>Observations</dt><dd>{assessment.state === "no_records" ? "Not assessed" : count(issues.length)}{review.length > 0 && <small><a href="#quality">{count(review.length)} to review</a></small>}</dd></div>
           </dl>
         </div>
 
@@ -40,17 +40,17 @@ export function Overview({ report, flagged, onYear, onIssue }: Props) {
           <div className="panel latest">
             <h2><Text>{`Latest accounts, ${fyLabel(latest.fy)}`}</Text> <Flags keys={latest.chosen ? [latest.chosen] : []} /></h2>
             <dl className="metrics">
-              <div><dt>Revenue</dt><dd>{latest.revenue ? inr(latest.revenue.paise) : "Unavailable"}</dd></div>
-              <div><dt>{latest.profit && latest.profit.paise < 0 ? "Loss" : "Profit"}</dt><dd>{latest.profit ? inr(Math.abs(latest.profit.paise)) : "Unavailable"}</dd></div>
-              <div><dt><Term name="margin">Profit margin</Term></dt><dd>{latest.marginPct === null ? "Unavailable" : percent(latest.marginPct)}</dd></div>
+              <div><dt>Revenue</dt><dd>{latest.revenue ? inr(latest.revenue.paise) : "Unavailable"}{latest.revenue && <small>filed as {asFiled(latest.revenue)}</small>}</dd></div>
+              <div><dt>{latest.profit && latest.profit.paise < 0 ? "Loss" : "Profit"}</dt><dd>{latest.profit ? inr(Math.abs(latest.profit.paise)) : "Unavailable"}{latest.profit && <small>filed as {asFiled(latest.profit)}</small>}</dd></div>
+              <div><dt><Term name="margin">Profit margin</Term></dt><dd>{latest.marginPct === null ? "Unavailable" : percent(latest.marginPct)}{latest.marginPct !== null && <small>calculated</small>}</dd></div>
             </dl>
-            <p className="context"><Text>{steadier ? `Revenue is ${describeChange(steadier).replace(/, the previous year with accounts$/, "")}. ${fyLabel(latest.revenueChange!.from)} is skipped in this comparison because it needs review.`
-              : latest.revenueChange ? `Revenue is ${describeChange(latest.revenueChange)}.` : "There is no earlier year to compare with."}</Text></p>
+            <p className="context"><Text>{steadier ? `Revenue is ${describeChange(steadier).replace(/, the previous year with accounts$/, "")}. ${fyLabel(latest.revenueChange!.from)} is skipped because it needs review, so this is not year on year.`
+              : latest.revenueChange ? `Revenue is ${describeChange(latest.revenueChange)}.` : "There is no earlier year to compare with."}</Text> <Flags keys={(steadier ?? latest.revenueChange)?.evidence.slice(0, 1) ?? []} /></p>
             <YearChart periods={periods} metric="revenue" flagged={flagged} height={200} onSelect={onYear} />
             <ChartKey flagged={flagged} gaps={gaps.length > 0} />
           </div>
         ) : (
-          <div className="panel"><h2>No yearly figures</h2><p>Charts appear once the file includes an accounts filing with a financial year, a unit, revenue and profit.</p></div>
+          <div className="panel"><h2>{filings.length ? "No yearly figures" : assessment.title}</h2><p>{filings.length ? "" : `${assessment.text} `}Charts appear once the file includes an accounts filing with a financial year, a unit, revenue and profit.</p></div>
         )}
       </div>
 

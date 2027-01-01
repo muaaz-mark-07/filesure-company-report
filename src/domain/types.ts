@@ -5,6 +5,10 @@ export interface Money {
   paise: number;
   rawAmount: number;
   rawUnit: string;
+  /** The digits as written in the file, which a number cannot always hold. */
+  written: string;
+  /** True when the amount was finer than one paisa. */
+  rounded: boolean;
 }
 
 export type FilingDetail =
@@ -12,7 +16,7 @@ export type FilingDetail =
   | { kind: "accounts"; revenue: Money | null; profit: Money | null; revised: boolean }
   | { kind: "annual_return"; shareholders: number | null }
   | { kind: "share_allotment"; shares: number | null; raised: Money | null }
-  | { kind: "loan_registered" | "loan_repaid"; lender: string | null; amount: Money | null }
+  | { kind: "loan_registered" | "loan_repaid"; lender: string | null; amount: Money | null; reference: string | null }
   | { kind: "director_joined" | "director_left"; name: string | null }
   | { kind: "unknown" };
 
@@ -37,6 +41,8 @@ export interface Filing {
   /** Keys of the other records that led to this status. */
   related: string[];
   raw: unknown;
+  /** Numbers in the record whose written digits JavaScript cannot hold. Null: digits unknown. */
+  written: Record<string, string | null>;
 }
 
 export type IssueGroup = "structure" | "record" | "financial" | "chronology";
@@ -54,6 +60,8 @@ export interface Issue {
   impact: string;
   handling: string;
   limitation: string;
+  /** What a figure would be under an assumption nobody has confirmed. Never used in a calculation. */
+  hypothetical?: string;
   /** Filing keys that support this issue. */
   evidence: string[];
   years: number[];
@@ -97,8 +105,9 @@ export interface Statement {
 
 export interface TimelineEvent {
   key: string;
+  /** Filing date from the source record. Never generated. */
   date: string | null;
-  kind: FilingDetail["kind"] | "missing_accounts";
+  kind: FilingDetail["kind"];
   title: string;
   text: string;
   fy: number | null;
@@ -111,7 +120,28 @@ export interface Story {
   statements: Statement[];
 }
 
+export interface CoverageRow {
+  id: "accounts" | "returns" | "directors" | "loans" | "unknown" | "unusable";
+  label: string;
+  /** Source records supplied, counting repeats and replaced versions. */
+  records: number;
+  /** "none": nothing supplied. "clear": checked, and there are none of these. */
+  state: "complete" | "partial" | "none" | "recorded" | "clear" | "attention";
+  summary: string;
+  gaps: number[];
+  evidence: string[];
+}
+export interface Coverage { rows: CoverageRow[] }
+
+export interface Assessment {
+  state: "no_records" | "unusable" | "no_accounts" | "partial" | "assessed" | "clear";
+  title: string;
+  text: string;
+}
+
 export interface Report {
+  coverage: Coverage;
+  assessment: Assessment;
   company: string;
   note: string | null;
   filings: Filing[];

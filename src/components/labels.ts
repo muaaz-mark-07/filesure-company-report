@@ -1,11 +1,15 @@
-import type { FilingStatus, TimelineEvent } from "../domain/types";
+import type { CoverageRow, FilingStatus, TimelineEvent } from "../domain/types";
 
 export const STATUS_LABEL: Record<FilingStatus, string> = {
   used: "Used", duplicate: "Duplicate, not counted", superseded: "Replaced by a revision",
   conflict: "Records disagree, not used", invalid: "Could not be read", unclassified: "Not interpreted",
 };
 
+export const COVERAGE_LABEL: Record<CoverageRow["state"], string> = {
+  complete: "Complete", partial: "Partial", none: "None supplied", recorded: "Recorded", clear: "None found", attention: "Needs review",
+};
+
 export const CATEGORY: Record<TimelineEvent["kind"], string> = {
-  incorporation: "Company", accounts: "Accounts", missing_accounts: "Accounts", annual_return: "Annual returns", share_allotment: "Shares",
+  incorporation: "Company", accounts: "Accounts", annual_return: "Annual returns", share_allotment: "Shares",
   loan_registered: "Loans", loan_repaid: "Loans", director_joined: "Directors", director_left: "Directors", unknown: "Other",
 };
