@@ -5,12 +5,12 @@ Nine of the ten sources in the plan were already installed on this machine. Only
 | Source | Skill | Status | Used for |
 |---|---|---|---|
 | anthropics/skills | webapp-testing | Installed 2027-01-01 at commit `719bc4d`, after reading its code. Apache-2.0. In `.claude/skills` | Read for its browser-testing approach. The tests use Playwright's own runner, not its Python helper |
-| anthropics/skills | frontend-design | Already installed | Led the visual direction |
-| pbakaus/impeccable | impeccable | Already installed | Craft checklist and its automatic detector (no findings). Its interactive design picker was not run |
-| Leonxlnx/taste-skill | design-taste-frontend | Already installed | Not used: overlaps with frontend-design |
-| nextlevelbuilder/ui-ux-pro-max-skill | ui-ux-pro-max | Already installed | Not used: overlaps |
-| Nutlope/hallmark | hallmark | Already installed | Not used: overlaps |
-| emilkowalski/skills | emil-design-eng and others | Already installed | Not used: the page has one small animation |
+| anthropics/skills | frontend-design | Already installed | One distinctive element (the filing flag), everything else quiet |
+| pbakaus/impeccable | impeccable | Already installed | Guidance for working tools, and its automatic detector. One finding, that Inter is a common font, was left because the brief suggests Inter. Its design picker was not run |
+| Leonxlnx/taste-skill | design-taste-frontend | Already installed | Read for its rules against generic layouts |
+| nextlevelbuilder/ui-ux-pro-max-skill | ui-ux-pro-max | Already installed | Its checklist: contrast, 44px controls, visible labels, no layout shift. Its search script is missing from this install, so no search was run |
+| Nutlope/hallmark | hallmark | Already installed | Its linter on the page: no findings. Its rendered checks did not run because a tool was missing |
+| emilkowalski/skills | emil-design-eng and others | Already installed | Its test for whether something should move. Result: chart animations removed |
 | VoltAgent/awesome-design-md | design-md-library | Already installed | Not used |
 | kaankiziltug/logo-design-skill | logo-design | Already installed | Not needed |
 | greensock/gsap-skills | gsap-* | Already installed | Not needed: no GSAP |

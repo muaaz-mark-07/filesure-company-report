@@ -16,11 +16,15 @@ export const profitPhrase = (paise: number) => (paise < 0 ? `a loss of ${inr(-pa
 
 const isUsed = (f: Filing) => f.status === "used";
 
+/** A few items by name, or a count when there are too many to read. */
+const few = (items: string[], many: (n: number) => string) => (items.length <= 3 ? items : [many(items.length)]);
+
 /** Every sentence is a template over resolved figures, and carries the filings that support it. */
 export function buildStory(filings: Filing[], periods: Period[], issues: Issue[]): Story {
   const statements: Statement[] = [];
   const used = filings.filter(isUsed);
   const withRevenue = periods.filter((p) => p.revenue);
+  const withProfit = periods.filter((p) => p.profit);
   const first = withRevenue[0];
   const latest = withRevenue.at(-1);
   const unitIssue = issues.find((i) => i.ruleId === "unit-worth-checking");
@@ -30,44 +34,63 @@ export function buildStory(filings: Filing[], periods: Period[], issues: Issue[]
   if (start?.detail.kind === "incorporation") {
     const { directors, capital } = start.detail;
     const extras = [directors.length && `${plural(directors.length, "director")} (${list(directors)})`, capital && `${inr(capital.paise)} of capital`].filter(Boolean) as string[];
-    statements.push({ text: `The company’s incorporation was filed${start.filed ? ` on ${longDate(start.filed)}` : ""}${extras.length ? `, with ${list(extras)}` : ""}.`, evidence: [start.key] });
+    statements.push({ title: "How it started", text: `The company’s incorporation was filed${start.filed ? ` on ${longDate(start.filed)}` : ""}${extras.length ? `, with ${list(extras)}` : ""}.`, evidence: [start.key] });
   }
 
   if (first && latest && first !== latest) {
-    const losses = periods.filter((p) => p.profit && p.profit.paise < 0);
-    const known = periods.filter((p) => p.profit);
+    const beforeDoubt = doubtful && withRevenue.findLast((p) => p.fy < doubtful.fy);
+    const points = [...new Set([first, beforeDoubt, latest])].filter((p) => p !== undefined);
     statements.push({
-      text: `Reported revenue was ${inr(first.revenue!.paise)} in ${fyLabel(first.fy)} and ${inr(latest.revenue!.paise)} in ${fyLabel(latest.fy)}. ${losses.length ? `It made a loss in ${losses.length} of the ${known.length} years with accounts: ${list(losses.map((p) => fyLabel(p.fy)))}.` : known.length ? "No year with accounts shows a loss." : ""}`.trim(),
-      evidence: [...new Set([first.chosen!, latest.chosen!, ...losses.map((p) => p.chosen!)])],
+      title: "Revenue",
+      text: `The accounts report revenue of ${list(points.map((p) => `${inr(p.revenue!.paise)} in ${fyLabel(p.fy)}`))}.`,
+      evidence: points.map((p) => p.chosen!),
     });
   }
 
-  if (doubtful?.revenue) {
-    const around = doubtful.revenueChange;
+  const losses = withProfit.filter((p) => p.profit!.paise < 0);
+  if (withProfit.length > 1) {
+    const rest = withProfit.length - losses.length;
     statements.push({
-      caution: true,
-      text: `${fyLabel(doubtful.fy)} needs checking. Its accounts say revenue was ${inr(doubtful.revenue.paise)}${around?.pct != null ? `, ${describeChange(around)}` : ""}, and the next year says ${inr(periods.find((p) => p.fy === doubtful.fy + 1)!.revenue!.paise)}. The filing may use the wrong unit, so check it before relying on that year.`,
-      evidence: [doubtful.chosen!],
+      title: "Profit and loss",
+      text: !losses.length ? `None of the ${withProfit.length} years with accounts shows a loss.`
+        : `It reported a loss in ${list(few(losses.map((p) => `${fyLabel(p.fy)} (${inr(-p.profit!.paise)})`), (n) => `${n} years`))}. ${rest ? `The other ${plural(rest, "year")} with accounts ${rest === 1 ? "shows" : "show"} no loss.` : "No year with accounts shows a profit."}`,
+      evidence: (losses.length ? losses : withProfit).map((p) => p.chosen!),
     });
   }
 
-  const allotments = used.filter((f) => f.detail.kind === "share_allotment");
+  const shares = used.filter((f) => f.detail.kind === "share_allotment");
   const loans = used.filter((f) => f.detail.kind === "loan_registered");
-  const money = [
-    ...allotments.map((f) => (f.detail.kind === "share_allotment" && f.detail.raised ? `raised ${inr(f.detail.raised.paise)} by issuing shares` : "")),
-    ...loans.map((f) => (f.detail.kind === "loan_registered" && f.detail.amount ? `registered a loan of ${inr(f.detail.amount.paise)}${f.detail.lender ? ` from ${f.detail.lender}` : ""}` : "")),
-  ].filter(Boolean);
-  if (money.length && money.length <= 3) statements.push({ text: `Along the way it ${list(money)}.`, evidence: [...allotments, ...loans].map((f) => f.key) });
+  const left = used.filter((f) => f.detail.kind === "director_left");
+  const joined = used.filter((f) => f.detail.kind === "director_joined");
+  const name = (f: Filing) => ("name" in f.detail && f.detail.name) || "a director";
+  const events = [
+    ...few(shares.map((f) => (f.detail.kind === "share_allotment" && f.detail.raised ? `${inr(f.detail.raised.paise)} raised by issuing shares` : "a share issue")), (n) => `${n} share issues`),
+    ...few(loans.map((f) => (f.detail.kind === "loan_registered" && f.detail.amount ? `a loan of ${inr(f.detail.amount.paise)}${f.detail.lender ? ` from ${f.detail.lender}` : ""}` : "a loan")), (n) => `${n} loans`),
+    ...few(left.map((f) => `${name(f)} leaving the board`), (n) => `${n} directors leaving`),
+    ...few(joined.map((f) => `${name(f)} joining the board`), (n) => `${n} directors joining`),
+  ];
+  if (events.length) statements.push({ title: "Main events", text: `The filings record ${list(events)}.`, evidence: [shares, loans, left, joined].flatMap((group) => (group.length <= 3 ? group.map((f) => f.key) : [])) });
 
+  const now = periods.findLast((p) => p.revenue || p.profit);
+  if (now) {
+    const facts = [now.revenue && `revenue of ${inr(now.revenue.paise)}`, now.profit && profitPhrase(now.profit.paise)].filter(Boolean) as string[];
+    statements.push({ title: "Latest accounts", text: `For ${fyLabel(now.fy)}, they report ${list(facts)}${now.marginPct === null ? "" : `, a margin of ${percent(now.marginPct)}`}.`, evidence: [now.chosen!] });
+  }
+
+  const cautions: string[] = [];
+  if (doubtful?.revenue) {
+    cautions.push(`${fyLabel(doubtful.fy)} reports revenue of only ${inr(doubtful.revenue.paise)}, far from the years on either side. The filing may state the wrong unit, and the file does not establish the reason.`);
+  }
   const missing = periods.filter((p) => p.status === "missing");
-  if (missing.length) statements.push({ text: `There are no accounts in the file for ${missing.length > 3 ? `${missing.length} of the years in between` : list(missing.map((p) => fyLabel(p.fy)))}.`, evidence: [] });
-  if (!withRevenue.length) statements.push({ text: "The file has no usable accounts, so revenue and profit are not shown.", evidence: [] });
+  if (missing.length) cautions.push(`No accounts are available for ${list(few(missing.map((p) => fyLabel(p.fy)), (n) => `${n} of the years in between`))}.`);
+  if (!now) cautions.push("The file has no usable accounts, so revenue and profit are not shown.");
+  if (cautions.length) statements.push({ title: "Read with care", text: cautions.join(" "), evidence: doubtful ? [doubtful.chosen!] : [], caution: true });
 
   let headline = "No yearly figures are available in these filings.";
   if (first && latest) {
     headline = first === latest
-      ? `Revenue of ${inr(latest.revenue!.paise)} in ${fyLabel(latest.fy)}, the only year with accounts.`
-      : `Yearly revenue went from ${inr(first.revenue!.paise)} to ${inr(latest.revenue!.paise)} in ${latest.fy - first.fy} years${doubtful ? ", but one year in between needs checking" : ""}.`;
+      ? `Reported revenue was ${inr(latest.revenue!.paise)} in ${fyLabel(latest.fy)}, the only year with accounts.`
+      : `Reported revenue went from ${inr(first.revenue!.paise)} to ${inr(latest.revenue!.paise)} in ${latest.fy - first.fy} years${doubtful ? ", but one year in between needs review" : ""}.`;
   }
   return { headline, statements };
 }
@@ -110,7 +133,7 @@ export function buildTimeline(filings: Filing[], periods: Period[], issues: Issu
   const events: TimelineEvent[] = filings.filter((f) => f.status !== "duplicate" && f.status !== "invalid").map((f) => ({
     key: f.key, date: f.filed, kind: f.detail.kind, fy: f.fy, ...describe(f, periods.find((p) => p.fy === f.fy)),
     evidence: [f.key, ...f.related.filter((key) => filings.some((g) => g.key === key && g.status === "duplicate"))],
-    tag: review.has(f.key) ? "Needs checking" : f.status === "conflict" ? "Records disagree" : f.status === "superseded" ? "Later revised" : null,
+    tag: review.has(f.key) ? "Needs review" : f.status === "conflict" ? "Records disagree" : f.status === "superseded" ? "Later revised" : null,
   }));
   for (const p of periods.filter((q) => q.status === "missing")) {
     // Placed at the end of the calendar year in which accounts would normally arrive.

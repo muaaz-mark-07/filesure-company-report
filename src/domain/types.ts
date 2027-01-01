@@ -1,3 +1,5 @@
+import type { RuleId } from "./ruleInfo";
+
 /** Money is held as whole paise so that later arithmetic never uses rounded display values. */
 export interface Money {
   paise: number;
@@ -43,7 +45,7 @@ export type IssueStatus = "informational" | "resolved" | "review_required";
 
 export interface Issue {
   id: string;
-  ruleId: string;
+  ruleId: RuleId;
   group: IssueGroup;
   severity: Severity;
   status: IssueStatus;
@@ -86,6 +88,7 @@ export interface Period {
 }
 
 export interface Statement {
+  title: string;
   text: string;
   evidence: string[];
   /** True when the statement asks the reader to check something. */

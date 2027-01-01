@@ -76,10 +76,21 @@ describe("the supplied filings", () => {
     expect(ruleIds(r).sort()).toEqual(["duplicate-record", "large-revenue-change", "large-revenue-change", "large-revenue-change", "loan-filing-order", "missing-annual-returns", "missing-year", "mixed-units", "profit-to-loss", "revision-applied", "short-first-year", "unit-worth-checking"]);
   });
 
+  test("the story covers the start, money, events, latest position and limits", () => {
+    expect(r.story.statements.map((s) => s.title)).toEqual(["How it started", "Revenue", "Profit and loss", "Main events", "Latest accounts", "Read with care"]);
+    const text = r.story.statements.map((s) => s.text).join(" ");
+    for (const fact of ["11 July 2016", "Meera Joshi and Arvind Rao", "₹1 lakh", "FY 2019–20 (₹22.60 lakh)", "₹45 lakh", "Farah Khan", "₹11.25 crore", "9.1%", "FY 2020–21"]) expect(text).toContain(fact);
+  });
+
+  test("other company events keep their reported values", () => {
+    expect(r.filings.filter((f) => f.detail.kind === "annual_return").map((f) => [f.fy, "shareholders" in f.detail && f.detail.shareholders])).toEqual([[2016, 2], [2017, 2], [2022, 5]]);
+    expect(r.filings.find((f) => f.id === "S1077")!.detail).toMatchObject({ shares: 15000, raised: { paise: 450_000_000 } });
+  });
+
   test("every claim has evidence, and no cause or verdict is given", () => {
     const keys = new Set(r.filings.map((f) => f.key));
     for (const s of [...r.story.statements, ...r.issues]) for (const k of s.evidence) expect(keys.has(k)).toBe(true);
-    for (const s of r.story.statements) expect(s.evidence.length > 0 || s.text.startsWith("There are no accounts")).toBe(true);
+    for (const s of r.story.statements) expect(s.evidence.length).toBeGreaterThan(0);
     const words = JSON.stringify([r.story, r.issues, r.timeline]).toLowerCase();
     expect(words).not.toMatch(/fraud|because of|due to|healthy|crisis|complian|suspicious|illegal/);
   });

@@ -68,6 +68,14 @@ describe("incomplete files", () => {
   });
 });
 
+test("20,000 filings are processed quickly", () => {
+  const filings = Array.from({ length: 20_000 }, (_, i) => (i < 80 ? accounts(`${1930 + i}-${String((1931 + i) % 100).padStart(2, "0")}`, 100 + i, 5) : { id: `B${i}`, form: i % 2 ? "Loan repaid" : "Loan registered", filed: "2015-06-01", lender: `Bank ${i % 50}`, amount_inr: i }));
+  const started = performance.now();
+  const r = report(company(...filings));
+  expect(r.filings).toHaveLength(20_000);
+  expect(performance.now() - started).toBeLessThan(3000);
+});
+
 describe("calculations", () => {
   test("zero revenue stays zero and blocks the percentage", () => {
     const r = report(company(accounts("2019-20", 0, 0), accounts("2020-21", 50)));

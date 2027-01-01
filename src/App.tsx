@@ -7,7 +7,7 @@ const SOURCE = `${import.meta.env.BASE_URL}filings.json`;
 
 /** Loads the font alongside the filings so text does not jump later. Gives up after 1.5s. */
 const fontReady = Promise.race([
-  document.fonts.load('1em "Anek Latin Variable"', "A₹").catch(() => []),
+  document.fonts.load('1em "Inter Variable"', "A₹").catch(() => []),
   new Promise((done) => setTimeout(done, 1500)),
 ]);
 

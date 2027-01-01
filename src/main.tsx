@@ -1,4 +1,4 @@
-import "@fontsource-variable/anek-latin/standard.css";
+import "@fontsource-variable/inter/opsz.css";
 import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

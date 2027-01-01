@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseDate, parseFinancialYear, parseUnit, SUPPORTED_UNITS, toMoney } from "./normalize";
+import type { RuleId } from "./ruleInfo";
 import type { Filing, FilingDetail, Issue } from "./types";
 
 const baseSchema = z.looseObject({
@@ -69,7 +70,7 @@ function readRecord(raw: unknown, position: number, issues: Issue[]): Filing {
   const str = (value: unknown, fallback: string) => (typeof value === "string" && value.trim() ? value.trim() : fallback);
   const id = str(loose.id, `Record ${position}`);
   const key = `${id}#${position}`;
-  const problem = (ruleId: string, title: string, what: string, impact: string, handling: string) =>
+  const problem = (ruleId: RuleId, title: string, what: string, impact: string, handling: string) =>
     issues.push({
       id: `${ruleId}:${key}:${issues.length}`, ruleId, group: "record", severity: "warning", status: "review_required",
       title, what, impact, handling, limitation: "Only the source document can settle what the value should be.", evidence: [key], years: [],

@@ -17,6 +17,12 @@ export function inr(paise: number): string {
   return `${sign}₹${number(rupees, Number.isInteger(rupees) ? 0 : 2)}`;
 }
 
+/** Every digit, for checking: ₹4,12,90,000. */
+export function inrFull(paise: number): string {
+  const rupees = Math.abs(paise) / PAISE_PER_RUPEE;
+  return `${paise < 0 ? "−" : ""}₹${number(rupees, Number.isInteger(rupees) ? 0 : 2)}`;
+}
+
 /** Plain number in lakh, for tables where every row shares a unit. */
 export const inLakh = (paise: number) => number(paise / PAISE_PER_RUPEE / 1e5, 2).replace("-", "−");
 

@@ -77,7 +77,7 @@ const revenueMovements: Rule = ({ periods }) =>
     return [{
       id: `movement:${p.fy}`, ruleId: "large-revenue-change", group: "financial", severity: review ? "warning" : "info", status: review ? "review_required" : "informational",
       title: `Revenue ${pct < 0 ? "fell" : "rose"} ${percent(Math.abs(pct))} in ${fyLabel(p.fy)}`,
-      what: `It went from ${inr(before.paise)} in ${fyLabel(change.from)} to ${inr(p.revenue.paise)}, measured against ${basis}.${pct >= config.reviewRisePct ? " The percentage is this large because the earlier figure is so small." : ""}`,
+      what: `It went from ${inr(before.paise)} in ${fyLabel(change.from)} to ${inr(p.revenue.paise)}, measured against ${basis}.${pct >= config.reviewRisePct ? " The percentage is this large because the earlier figure is so small, so it says little about growth." : ""}`,
       impact: review ? "It dominates any growth figure that includes this year." : "It is a large change for one year.",
       handling: "Both figures are shown exactly as filed.", limitation: "The filings do not give a reason. A large change is not proof of an error.",
       evidence: change.evidence, years: [change.from, p.fy],
@@ -150,18 +150,20 @@ const shortFirstYear: Rule = ({ filings, periods }) => {
 const idNumber = (f: Filing) => Number(/(\d+)$/.exec(f.id)?.[1] ?? NaN);
 
 const loanOrder: Rule = ({ filings }) => {
-  const loans = filings.filter((f) => f.status === "used" && f.filed);
-  return loans.flatMap((repaid): Issue[] => {
+  const dated = filings.filter((f) => f.status === "used" && f.filed);
+  const loanKey = (f: Filing) => ((f.detail.kind === "loan_registered" || f.detail.kind === "loan_repaid") && f.detail.lender && f.detail.amount ? `${f.detail.amount.paise}|${f.detail.lender}` : null);
+  const registrations = groupBy(dated.filter((f) => f.detail.kind === "loan_registered"), loanKey);
+  const numbered = dated.filter((f) => !Number.isNaN(idNumber(f))).sort((a, b) => idNumber(a) - idNumber(b));
+  return dated.flatMap((repaid): Issue[] => {
     const r = repaid.detail;
     if (r.kind !== "loan_repaid" || !r.lender || !r.amount) return [];
-    const same = loans.filter((f) => f.detail.kind === "loan_registered" && f.detail.lender === r.lender && f.detail.amount?.paise === r.amount!.paise);
+    const same = registrations.get(loanKey(repaid)) ?? [];
     const registered = same[0];
     if (!registered || same.some((f) => f.filed! <= repaid.filed!)) return [];
     // Filing IDs usually rise over time, so the neighbours hint at when this one was really filed.
     const n = idNumber(repaid);
-    const others = loans.filter((f) => f !== repaid && !Number.isNaN(idNumber(f))).sort((a, b) => idNumber(a) - idNumber(b));
-    const before = others.findLast((f) => idNumber(f) < n);
-    const after = others.find((f) => idNumber(f) > n);
+    const before = numbered.findLast((f) => idNumber(f) < n);
+    const after = numbered.find((f) => idNumber(f) > n);
     const outOfPlace = before && after && (repaid.filed! < before.filed! || repaid.filed! > after.filed!);
     return [{
       id: `loan:${repaid.key}`, ruleId: "loan-filing-order", group: "chronology", severity: "warning", status: "review_required",

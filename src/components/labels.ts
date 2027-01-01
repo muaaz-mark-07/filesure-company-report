@@ -1,0 +1,11 @@
+import type { FilingStatus, TimelineEvent } from "../domain/types";
+
+export const STATUS_LABEL: Record<FilingStatus, string> = {
+  used: "Used", duplicate: "Duplicate, not counted", superseded: "Replaced by a revision",
+  conflict: "Records disagree, not used", invalid: "Could not be read", unclassified: "Not interpreted",
+};
+
+export const CATEGORY: Record<TimelineEvent["kind"], string> = {
+  incorporation: "Company", accounts: "Accounts", missing_accounts: "Accounts", annual_return: "Annual returns", share_allotment: "Shares",
+  loan_registered: "Loans", loan_repaid: "Loans", director_joined: "Directors", director_left: "Directors", unknown: "Other",
+};
