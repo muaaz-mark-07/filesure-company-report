@@ -119,7 +119,9 @@ test("year labels sit under their own columns on a phone", async ({ page }) => {
 test("amounts in the year panel stay on one line at 320px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/");
-  const split = await page.locator(".year-panel .readings tbody :is(th, td)").evaluateAll((cells) => cells.flatMap((cell) => {
+  const cells = page.locator(".year-panel .readings tbody :is(th, td)");
+  await expect(cells).toHaveCount(9);
+  const split = await cells.evaluateAll((all) => all.flatMap((cell) => {
     const range = document.createRange();
     range.selectNodeContents(cell.firstChild!);
     return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1 ? [cell.textContent] : [];
@@ -145,22 +147,22 @@ test("journey 5: the main tasks work on a phone", async ({ page }) => {
 test("filings can be searched, filtered, sorted and reset", async ({ page }) => {
   await page.goto("/");
   const filings = page.locator("#filings");
-  const ids = () => filings.locator("tbody th").allInnerTexts();
-  expect((await ids())[0]).toBe("S1266");
+  const ids = filings.locator("tbody th");
+  await expect(ids.first()).toHaveText("S1266");
   await filings.getByLabel("Sort by filing date").selectOption("oldest");
-  expect((await ids())[0]).toBe("S1001");
+  await expect(ids.first()).toHaveText("S1001");
   await filings.getByLabel("Search").fill("sample bank");
   await expect(filings.getByRole("status")).toHaveText("2 of 19 filings match");
-  expect(await ids()).toEqual(["S1190", "S1102"]);
+  await expect(ids).toHaveText(["S1190", "S1102"]);
   await filings.getByLabel("Search").fill("");
   await filings.getByLabel("Filing type").selectOption("Accounts");
   await filings.getByLabel("Financial year").selectOption("2018");
-  expect(await ids()).toEqual(["S1081", "S1081"]);
+  await expect(ids).toHaveText(["S1081", "S1081"]);
   await filings.getByLabel("Search").fill("nothing like this");
   await expect(filings.getByText("No filing matches")).toBeVisible();
   await filings.getByRole("button", { name: "Clear filters" }).click();
   await expect(filings.getByRole("status")).toHaveText("19 filings");
-  expect((await ids())[0]).toBe("S1001");
+  await expect(ids.first()).toHaveText("S1001");
 });
 
 test("evidence can be opened, followed and closed with the keyboard alone", async ({ page }) => {
