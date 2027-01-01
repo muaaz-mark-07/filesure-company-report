@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
-import { longDate } from "../domain/format";
+import { fyLabel, longDate } from "../domain/format";
 import { groupBy } from "../domain/groupBy";
 import type { Report, TimelineEvent } from "../domain/types";
 import { useEvidence } from "./evidenceContext";
 import { FilingRecord } from "./FilingRecord";
-import { Icon, type IconName } from "./Icon";
 import { CATEGORY } from "./labels";
 import { ShowMore } from "./ShowMore";
 import { Text } from "./Text";
@@ -17,13 +16,13 @@ export function Timeline({ report }: { report: Report }) {
   return (
     <section id="timeline" className="section" aria-labelledby="timeline-title">
       <h2 id="timeline-title">Timeline</h2>
-      <p className="lead">Events are placed by the date they were filed, which can be later than the day they happened. Open one to see the filing. Years without accounts are not events, so they are listed under <a href="#coverage">what the file covers</a>.</p>
+      <p className="lead">Dates are filing dates. The file does not say when an event took effect, which can be earlier. Names and amounts come from the filings, and anything this report worked out is marked “Calculated”. Open an event to see its filing.</p>
       {!report.timeline.length ? <p>There are no filings to place on a timeline.</p> : (
         <>
           <div className="chips" role="group" aria-label="Show events about">
             <button type="button" aria-pressed={category === "All"} onClick={() => setCategory("All")}>All</button>
             {categories.map(({ name, total }) => (
-              <button key={name} type="button" aria-pressed={category === name} onClick={() => setCategory(name)}><Icon name={name as IconName} size={18} />{name} <span className="chip-count">{total.toLocaleString("en-IN")}</span></button>
+              <button key={name} type="button" aria-pressed={category === name} onClick={() => setCategory(name)}>{name} <span className="chip-count">{total.toLocaleString("en-IN")}</span></button>
             ))}
           </div>
           <ShowMore key={category} items={events.filter((e) => e.date)} limit={60} noun="events">
@@ -43,20 +42,18 @@ const Year = ({ title, events }: { title: string; events: TimelineEvent[] }) => 
 function Event({ event: e }: { event: TimelineEvent }) {
   const { byKey } = useEvidence();
   const [open, setOpen] = useState(false);
-  const body = (
-    <>
-      <span className="event-icon"><Icon name={CATEGORY[e.kind] as IconName} /></span>
-      <span className="event-main">
-        <span className="event-title"><Text>{e.title}</Text>{e.tag && <span className={e.tag === "Later revised" ? "badge" : "badge review"}>{e.tag}</span>}</span>
-        <span><Text>{e.text}</Text></span>
-        <span className="event-meta">{e.date ? `Filed ${longDate(e.date)}` : "Filing date unavailable"} as {byKey.get(e.key)!.id}</span>
-      </span>
-    </>
-  );
   return (
     <li>
       <details onToggle={(t) => setOpen(t.currentTarget.open)}>
-        <summary className="event">{body}</summary>
+        <summary className="event">
+          <span className="event-date"><span className="muted">Filed</span> {e.date ? longDate(e.date) : "date unavailable"}</span>
+          <span className="event-main">
+            <span className="event-title"><span><Text>{e.title}</Text></span>{e.tag && <span className={e.tag === "Later revised" ? "badge" : "badge review"}>{e.tag}</span>}</span>
+            <span><Text>{e.text}</Text></span>
+            {e.calculated && <span className="muted">Calculated: <Text>{e.calculated}</Text></span>}
+            <span className="muted event-meta">Filing {byKey.get(e.key)!.id}{e.fy !== null && <>, covers <Text>{fyLabel(e.fy)}</Text></>}</span>
+          </span>
+        </summary>
         {open && e.evidence.map((key) => <FilingRecord key={key} filing={byKey.get(key)!} />)}
       </details>
     </li>

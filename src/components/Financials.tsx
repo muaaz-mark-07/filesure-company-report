@@ -1,19 +1,19 @@
 import { useState } from "react";
 import { compare } from "../domain/analytics";
 import { config } from "../domain/config";
-import { count, fyLabel, inLakh, inr, inrFull, percent } from "../domain/format";
+import { findingsForYear } from "../domain/findings";
+import { count, fyLabel, inLakh, inr, inrFull, percent, times } from "../domain/format";
 import { asFiled, describeBasis, profitPhrase } from "../domain/story";
 import type { Change, Period, Report } from "../domain/types";
-import { Flags } from "./Evidence";
+import { Sources } from "./Evidence";
 import { useEvidence } from "./evidenceContext";
-import { Icon } from "./Icon";
 import { ChartKey } from "./Overview";
 import { Term, Text } from "./Text";
 import { YearChart } from "./YearChart";
 
-interface Props { report: Report; flagged: number[]; year: number; onYear: (fy: number) => void; onIssue: (index: number) => void }
+interface Props { report: Report; flagged: number[]; year: number; onYear: (fy: number) => void; onFinding: (id: string) => void }
 
-export function Financials({ report, flagged, year, onYear, onIssue }: Props) {
+export function Financials({ report, flagged, year, onYear, onFinding }: Props) {
   const { periods } = report;
   if (!periods.length) {
     return <section id="financials" className="section" aria-labelledby="financials-title"><h2 id="financials-title">Financials</h2><p className="lead">The file has no accounts filings with a readable financial year, so there are no figures to show.</p></section>;
@@ -25,7 +25,7 @@ export function Financials({ report, flagged, year, onYear, onIssue }: Props) {
       <p className="lead">Each measure has its own chart and scale. Select a <Term name="year">financial year</Term> to see what was filed.</p>
       <div className="financial-grid">
         <div className="first-chart"><YearChart {...chart} metric="revenue" height={220} /></div>
-        <YearPanel key={year} report={report} flagged={flagged} period={periods.find((p) => p.fy === year)!} onYear={onYear} onIssue={onIssue} />
+        <YearPanel key={year} report={report} flagged={flagged} period={periods.find((p) => p.fy === year)!} onYear={onYear} onFinding={onFinding} />
         <div><YearChart {...chart} metric="profit" height={150} /></div>
         <div><YearChart {...chart} metric="margin" height={130} /><ChartKey flagged={flagged} gaps={periods.some((p) => p.status !== "reported")} /></div>
       </div>
@@ -37,14 +37,15 @@ export function Financials({ report, flagged, year, onYear, onIssue }: Props) {
 /** Explains a change in words, including what it is measured against and when a percentage would mislead. */
 function changeSentence(change: Change, from: Period, to: Period): string {
   const size = `${change.diffPaise < 0 ? "fell" : change.diffPaise > 0 ? "rose" : "did not change"}${change.diffPaise ? ` by ${inr(Math.abs(change.diffPaise))}` : ""}`;
-  const pct = change.pct !== null && change.diffPaise ? ` (${percent(change.pct, true)})` : "";
+  const huge = change.pct !== null && change.pct >= config.reviewRisePct;
+  const pct = huge ? `, to ${times(change.pct!)} the earlier figure,` : change.pct !== null && change.diffPaise ? ` (${percent(change.pct, true)})` : "";
   const basis = change.kind === "yoy" ? "" : ` These years are ${to.fy - from.fy} years apart, so this is not year-on-year growth.`;
-  const small = change.pct !== null && change.pct >= config.reviewRisePct ? ` The percentage is very large because revenue for ${fyLabel(from.fy)} was only ${inr(from.revenue!.paise)}.` : "";
+  const small = huge ? ` A percentage would mislead here, because revenue for ${fyLabel(from.fy)} was only ${inr(from.revenue!.paise)}.` : "";
   return `Revenue ${size}${pct} from ${fyLabel(from.fy)}.${basis}${small}${change.pctUnavailable ? ` ${change.pctUnavailable}` : ""}`;
 }
 
-function YearPanel({ report, flagged, period: p, onYear, onIssue }: { report: Report; flagged: number[]; period: Period; onYear: (fy: number) => void; onIssue: (index: number) => void }) {
-  const { periods, issues } = report;
+function YearPanel({ report, flagged, period: p, onYear, onFinding }: { report: Report; flagged: number[]; period: Period; onYear: (fy: number) => void; onFinding: (id: string) => void }) {
+  const { periods, findings } = report;
   const { byKey } = useEvidence();
   const earlier = periods.filter((q) => q.fy < p.fy && q.revenue);
   const [against, setAgainst] = useState(earlier.at(-1)?.fy);
@@ -53,15 +54,15 @@ function YearPanel({ report, flagged, period: p, onYear, onIssue }: { report: Re
   const basis = change && describeBasis(change, periods, flagged);
   const profitChange = from && compare(from, p, "profit");
   const replaced = p.evidence.map((key) => byKey.get(key)!).filter((f) => f.status === "superseded");
-  const notes = issues.flatMap((issue, index) => (issue.years.at(-1) === p.fy && issue.status === "review_required" ? [{ issue, index }] : []));
+  const notes = findingsForYear(findings, p.fy);
   const status = p.status === "missing" ? "No accounts available" : p.status === "conflict" ? "Records disagree" : p.revisionApplied ? "Revised figures" : "Original figures";
 
   return (
-    <div className="panel year-panel" role="group" aria-labelledby="year-title">
+    <div id="year" className="year-panel" role="group" aria-labelledby="year-title">
       <div className="year-head">
         <h3 id="year-title" aria-live="polite">{fyLabel(p.fy)}</h3>
         <span className={p.status === "reported" ? "badge" : "badge review"}>{status}</span>
-        <Flags keys={p.chosen ? [p.chosen] : p.evidence} />
+        <Sources keys={p.chosen ? [p.chosen] : p.evidence} />
       </div>
       <label className="field">Financial year
         <select value={p.fy} onChange={(e) => onYear(Number(e.target.value))}>{periods.map((q) => <option key={q.fy} value={q.fy}>{fyLabel(q.fy)}{q.status === "missing" ? " (no accounts)" : ""}</option>)}</select>
@@ -83,8 +84,15 @@ function YearPanel({ report, flagged, period: p, onYear, onIssue }: { report: Re
 
           {replaced.map((f) => f.detail.kind === "accounts" && f.detail.revenue && f.detail.profit && p.revenue && p.profit && (
             <div key={f.key} className="revision">
-              <h4>Revision history</h4>
-              <p><Text>{`The first filing reported revenue of ${inr(f.detail.revenue.paise)} and ${profitPhrase(f.detail.profit.paise)}. The later filing is marked “Revised”, so its figures are used. The filing does not say why they changed.`}</Text> <Flags keys={[f.key]} /></p>
+              <h4>Original and revised figures</h4>
+              <table className="readings">
+                <thead><tr><th scope="col"><span className="visually-hidden">Measure</span></th><th scope="col">Original <Sources keys={[f.key]} /></th><th scope="col">Revised, used <Sources keys={[p.chosen!]} /></th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Revenue</th><td>{inr(f.detail.revenue.paise)}</td><td>{inr(p.revenue.paise)}</td></tr>
+                  <tr><th scope="row">Profit</th><td>{inr(f.detail.profit.paise)}</td><td>{inr(p.profit.paise)}</td></tr>
+                </tbody>
+              </table>
+              <p>The later filing is marked “Revised”, so its figures are used. It does not say why they changed.</p>
             </div>
           ))}
 
@@ -97,15 +105,15 @@ function YearPanel({ report, flagged, period: p, onYear, onIssue }: { report: Re
                 </label>
                 <p className="basis" aria-live="polite">
                   <span className="badge">{basis!.label}</span>
-                  {basis!.review.length > 0 && <span className="badge review">Uses {basis!.review.map(fyLabel).join(" and ")}, flagged for review</span>}
+                  {basis!.review.length > 0 && <span className="badge review">Uses {basis!.review.map(fyLabel).join(" and ")}, which needs verification</span>}
                 </p>
-                <p aria-live="polite"><Text>{changeSentence(change, from, p)}</Text>{profitChange && <Text>{` The result went from ${profitPhrase(from.profit!.paise)} to ${profitPhrase(p.profit!.paise)}.`}</Text>} <Flags keys={change.evidence} /></p>
+                <p aria-live="polite"><Text>{changeSentence(change, from, p)}</Text>{profitChange && <Text>{` The result went from ${profitPhrase(from.profit!.paise)} to ${profitPhrase(p.profit!.paise)}.`}</Text>} <Sources keys={change.evidence} /></p>
               </>
             ) : <p>{p.revenue ? "No earlier year has a revenue figure to compare with." : "Revenue is unavailable for this year."}</p>}
           </div>
         </>
       )}
-      {notes.length > 0 && <ul className="year-notes">{notes.map(({ issue, index }) => <li key={issue.id}><Icon name="review" size={18} /><a href={`#finding-${index}`} onClick={() => onIssue(index)}><Text>{issue.title}</Text></a></li>)}</ul>}
+      {notes.length > 0 && <div className="year-notes"><h4>Observations about this year</h4><ul>{notes.map(({ issue, anchor }) => <li key={issue.id}><a href={`#${anchor}`} onClick={() => onFinding(issue.id)}><Text>{issue.title}</Text></a></li>)}</ul></div>}
     </div>
   );
 }
@@ -120,22 +128,22 @@ function FiguresTable({ periods, flagged }: { periods: Period[]; flagged: number
         <tbody>
           {periods.map((p) => p.status === "reported" ? (
             <tr key={p.fy} className={flagged.includes(p.fy) ? "review" : undefined}>
-              <th scope="row">{fyLabel(p.fy)}{flagged.includes(p.fy) && <small>Needs review</small>}</th>
+              <th scope="row">{fyLabel(p.fy)}{flagged.includes(p.fy) && <small>Needs verification</small>}</th>
               <td data-label="Revenue, ₹ lakh">{p.revenue ? inLakh(p.revenue.paise) : "Unavailable"}</td>
-              <td data-label="Change in revenue">{!p.revenueChange ? "–" : p.revenueChange.pct === null ? "Not calculated" : percent(p.revenueChange.pct, true)}
+              <td data-label="Change in revenue">{!p.revenueChange ? "–" : p.revenueChange.pct === null ? "Not calculated" : p.revenueChange.pct >= config.reviewRisePct ? times(p.revenueChange.pct) : percent(p.revenueChange.pct, true)}
                 {p.revenueChange && <small>{p.revenueChange.kind === "yoy" ? "year on year" : <>from <Text>{fyLabel(p.revenueChange.from)}</Text>, the previous available year</>}</small>}
-                {p.revenueChange && describeBasis(p.revenueChange, periods, flagged).review.length > 0 && <small className="warn">uses a year to review</small>}
-                {p.revenueChange?.pct != null && p.revenueChange.pct >= config.reviewRisePct && <small>small earlier figure</small>}</td>
+                {p.revenueChange && describeBasis(p.revenueChange, periods, flagged).review.length > 0 && <small className="warn">uses a year that needs verification</small>}
+                {p.revenueChange?.pct != null && p.revenueChange.pct >= config.reviewRisePct && <small>the earlier figure is very small</small>}</td>
               <td data-label="Profit, ₹ lakh">{p.profit ? inLakh(p.profit.paise) : "Unavailable"}{p.profit && p.profit.paise < 0 && <small>loss</small>}</td>
               <td data-label="Margin">{p.marginPct === null ? "–" : percent(p.marginPct)}</td>
               <td data-label="Revenue as filed" className="together">{p.revenue ? asFiled(p.revenue) : "–"}</td>
-              <td data-label="Filings"><Flags keys={p.evidence} /></td>
+              <td data-label="Filings"><Sources keys={p.evidence} /></td>
             </tr>
           ) : (
             <tr key={p.fy} className="absent">
               <th scope="row">{fyLabel(p.fy)}</th>
               <td colSpan={5}>{p.status === "missing" ? "No accounts filing available" : `${count(p.evidence.length)} records disagree, so no figure is used`}</td>
-              <td data-label="Filings">{p.evidence.length ? <Flags keys={p.evidence} /> : "None"}</td>
+              <td data-label="Filings">{p.evidence.length ? <Sources keys={p.evidence} /> : "None"}</td>
             </tr>
           ))}
         </tbody>

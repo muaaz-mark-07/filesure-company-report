@@ -1,6 +1,6 @@
 import { fyLabel, list, plural } from "./format";
 import { linkLoans } from "./loans";
-import { RULE_INFO } from "./ruleInfo";
+import { ruleInfo } from "./ruleInfo";
 import type { Assessment, Coverage, CoverageRow, Filing, Issue, Period } from "./types";
 
 const isNumber = (fy: number | null): fy is number => fy !== null;
@@ -100,7 +100,7 @@ export function assess(filings: Filing[], periods: Period[], issues: Issue[], co
     return { state: "no_accounts", title: "No accounts available", text: `${supplied ? `The file has ${plural(supplied, "accounts filing")}, but no usable figures` : "The file has no accounts filings"}. The other filings were checked. Revenue, profit and growth could not be.` };
   }
   const gaps = coverage.rows.some((row) => row.state === "partial" || row.state === "attention" || (row.id === "returns" && row.state === "none"))
-    || issues.some((i) => RULE_INFO[i.ruleId].label === "Data unavailable");
+    || issues.some((i) => ruleInfo(i.ruleId).gap);
   if (gaps) return { state: "partial", title: "Partly assessed", text: `${total} checked, but some information is missing or could not be used. Nothing missing was counted as zero.` };
   if (issues.length) return { state: "assessed", title: "Assessed", text: `${total} checked. An unusual figure is not treated as an error.` };
   return { state: "clear", title: "Assessed, with no observations", text: `${total} checked, and no check raised anything. This does not prove the filings are correct.` };

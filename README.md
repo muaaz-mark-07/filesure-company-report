@@ -11,7 +11,7 @@ This is an internship assignment, not an official FileSure product.
 - **Overview:** what was filed, the latest figures, a short story, and what to review first
 - **Financials:** revenue, profit and margin by year. Select a year to see the filed and converted amounts, its revision history, and a comparison with any earlier year
 - **Timeline:** events by filing date, filtered by category, each opening its source
-- **Data quality:** how far the checks could go, what the file covers, and 12 observations. Each says what was found, how it was handled and whether it changes the figures
+- **Data quality:** 12 observations in four groups: needs verification, missing information, handled, and context. Each says what happened, what it does to the figures and where it comes from, before you open it
 - **Filings:** all 19 records, with search, filters and sorting
 - **Method:** the rules behind the figures
 
@@ -46,6 +46,7 @@ filings.json → ingest → resolve → analytics → quality → story → page
 | `analytics.ts` | One period per financial year, including gaps, with margins and comparisons |
 | `loans.ts` | Matches loan filings, only by a stated reference |
 | `coverage.ts` | What the file holds and lacks, and how far the checks could go |
+| `findings.ts` | Groups observations for the reader, with a category and an effect |
 | `quality.ts`, `ruleInfo.ts`, `config.ts` | Independent checks, their labels and their thresholds |
 | `story.ts` | Sentences and timeline, from templates. No AI runs in the app |
 | `report.ts` | Joins the steps: text in, whole report out |
@@ -71,3 +72,6 @@ More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/au
 - Loan references are read from `charge_id` or `loan_id`. Those names are our choice: the sample file has no loan reference at all. Change them in `config.ts`.
 - Safari before 18.4 and other older browsers hide the digits in the file, so numbers with more than 15 digits are shown as unavailable there.
 - Tested in Edge, Chromium, Firefox and WebKit (Safari’s engine). Not tested in Safari itself, on a physical phone or with a screen reader.
+
+## Usability
+[docs/usability-audit.md](docs/usability-audit.md) records what was confusing, what changed and what remains. It is an expert review with simulated users, not research with real people. To collect real feedback, use [docs/usability-test-script.md](docs/usability-test-script.md).

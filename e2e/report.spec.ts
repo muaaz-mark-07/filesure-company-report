@@ -9,7 +9,7 @@ const noOverflow = async (page: Page) => expect(await page.evaluate(() => {
 })).toEqual([]);
 const serve = (page: Page, body: string) => page.route("**/filings.json", (route) => route.fulfill({ body, contentType: "application/json" }));
 
-for (const width of [320, 375, 768, 1024, 1440]) {
+for (const width of [320, 360, 375, 390, 768, 1024, 1440]) {
   test(`fits and is accessible at ${width}px`, async ({ page }) => {
     const errors: string[] = [];
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -19,10 +19,19 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tarangini Packaging Private Limited");
     await noOverflow(page);
+    // The menu fits, and its links are big enough to press.
+    const menu = await page.getByRole("navigation").evaluate((nav) => ({ clipped: nav.scrollWidth - nav.clientWidth, short: [...nav.querySelectorAll("a")].filter((a) => a.offsetParent && a.getBoundingClientRect().height < 44).length }));
+    expect(menu).toEqual({ clipped: 0, short: 0 });
+    // No chart is cut off.
+    expect(await page.locator(".chart-scroll").evaluateAll((all) => all.map((c) => c.scrollWidth - c.clientWidth))).toEqual([0, 0, 0, 0]);
+    // No text is smaller than 13px.
+    const tiny = await page.evaluate(() => [...document.querySelectorAll("main *, header *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.className));
+    expect(tiny).toEqual([]);
     await page.screenshot({ path: `test-results/shots/${test.info().project.name}-${width}-first.png` });
     await page.screenshot({ path: `test-results/shots/${test.info().project.name}-${width}.png`, fullPage: true });
     // Open everything that opens, then check again.
     await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    for (const view of await page.getByRole("button", { name: "View explanation" }).all().then((all) => all.reverse())) await view.click();
     await page.getByRole("button", { name: "Show details of S1171" }).click();
     await expect(page.locator("#timeline .record").first()).toBeVisible();
     await noOverflow(page);
@@ -37,13 +46,23 @@ test("journey 1: a business owner gets the picture from the overview", async ({ 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const overview = page.locator("#overview");
-  for (const text of ["Sample data.", "one year in between needs review", "8 of 9", "FY 2020–21"]) await expect(overview.getByText(text).first()).toBeInViewport();
+  for (const text of ["Sample data.", "one year in between needs verification", "8 of 9", "FY 2020–21", "2 need verification", "Check the FY 2023–24 revenue unit"]) await expect(overview.getByText(text).first()).toBeInViewport();
   await expect(overview.getByText("₹11.25 crore").first()).toBeInViewport();
-  const words = (await overview.locator(".story").innerText()).split(/\s+/).length;
-  expect(words).toBeLessThan(200); // about a minute of reading
-  await overview.getByRole("link", { name: "Check the unit on the FY 2023–24 accounts" }).click();
-  await expect(page.locator("#finding-0")).toHaveAttribute("open", "");
-  await expect(page.locator("#finding-0")).toBeInViewport();
+  // At 200 words a minute, what an owner reads first takes about a minute.
+  const words = async (selector: string) => (await overview.locator(selector).allInnerTexts()).join(" ").split(/\s+/).length;
+  expect(await words("h1, .identity, .headline, .key-grid, .attention")).toBeLessThan(200);
+  expect(await words(".story, .not-said")).toBeLessThan(150);
+  await expect(overview).toContainText("do not say what the business makes or sells");
+  await overview.getByRole("link", { name: "Check the FY 2023–24 revenue unit" }).click();
+  const finding = page.locator("#finding-unit-2023");
+  await expect(finding).toBeInViewport();
+  await expect(finding.getByText("Why it matters")).toBeVisible();
+});
+
+test("the latest revenue and profit are on a phone’s first screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/");
+  for (const text of ["Latest accounts", "filed as 1,124.6 lakhs", "filed as 102.3 lakhs"]) await expect(page.locator(".latest").getByText(text)).toBeInViewport({ ratio: 1 });
 });
 
 test("journey 2: a CA compares years, units and the revision", async ({ page }) => {
@@ -54,31 +73,35 @@ test("journey 2: a CA compares years, units and the revision", async ({ page }) 
   await expect(panel).toContainText("Revised figures");
   await expect(panel).toContainText("412.9 lakhs");
   await expect(panel).toContainText("₹4,12,90,000");
-  await expect(panel).toContainText("first filing reported revenue of ₹4.03 crore");
+  await expect(panel).toContainText("Original and revised figures");
+  await expect(panel.locator(".revision").getByRole("row", { name: /^Revenue/ })).toHaveText("Revenue₹4.03 crore₹4.13 crore");
   await expect(panel).toContainText("2 years apart, so this is not year-on-year growth");
   await expect(panel.locator(".basis")).toHaveText("Previous available year");
   await panel.getByLabel("Financial year").selectOption("2020");
   await expect(panel).toContainText("not counted as zero");
   await panel.getByLabel("Financial year").selectOption("2024");
-  await expect(panel).toContainText("+12,521.8%");
+  await expect(panel).toContainText("about 126 times the earlier figure");
   await expect(panel).toContainText("was only ₹8.91 lakh");
   await expect(panel.locator(".basis")).toContainText("Year on year");
-  await expect(panel.locator(".basis")).toContainText("Uses FY 2023–24, flagged for review");
+  await expect(panel.locator(".basis")).toContainText("Uses FY 2023–24, which needs verification");
   await panel.getByLabel("Compare with").selectOption("2022");
   await expect(panel).toContainText("+76.3%");
   await expect(panel.locator(".basis")).toHaveText("Earlier year, not year on year");
   await expect(money.getByRole("row", { name: /FY 2022–23 638\.00/ })).toContainText("6.38 crores");
   await expect(money.getByRole("row", { name: /FY 2020–21/ })).toContainText("No accounts filing available");
   await expect(money.getByRole("row", { name: /FY 2021–22/ })).toContainText("from FY 2019–20, the previous available year");
-  await expect(money.getByRole("row", { name: /FY 2024–25/ })).toContainText("uses a year to review");
+  await expect(money.getByRole("row", { name: /FY 2024–25/ })).toContainText("uses a year that needs verification");
 });
 
-test("a year chosen in the overview chart opens in Financials", async ({ page }) => {
+test("a year chosen in the overview chart opens in Financials, and Back returns to the chart", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.locator("#overview").getByRole("button", { name: /FY 2019–20/ }).click();
   await expect(page.locator("#year-title")).toHaveText("FY 2019–20");
   await expect(page.locator("#financials").getByRole("button", { name: /FY 2019–20: Loss of ₹22.60 lakh/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#financials-title")).toBeInViewport();
+  await expect(page.locator("#year-title")).toBeInViewport();
+  await page.goBack();
+  await expect(page.locator("#overview").getByRole("button", { name: /FY 2019–20/ })).toBeInViewport();
 });
 
 test("journey 3: a lawyer checks directors and the loan dates", async ({ page }) => {
@@ -89,7 +112,8 @@ test("journey 3: a lawyer checks directors and the loan dates", async ({ page })
   await timeline.getByRole("button", { name: /Loans/ }).click();
   await expect(timeline.locator(".event")).toHaveCount(2);
   const repaid = timeline.locator("summary", { hasText: "Loan repayment filed" });
-  await expect(repaid).toContainText("Needs review");
+  await expect(repaid).toContainText("Needs verification");
+  await expect(repaid.locator(".event-date")).toHaveText("Filed 30 June 2019");
   await repaid.click();
   await expect(timeline.locator(".record")).toContainText("₹1,20,00,000");
   await expect(timeline.locator(".record")).toContainText("30 June 2019");
@@ -98,17 +122,80 @@ test("journey 3: a lawyer checks directors and the loan dates", async ({ page })
   await expect(timeline.locator(".event")).toHaveCount(18);
   await expect(timeline).not.toContainText("No accounts for");
   await expect(timeline).not.toContainText("31 December");
+  await expect(timeline.locator("summary", { hasText: "Revised accounts" })).toContainText("Calculated: Revenue is up 108.2%");
+  await expect(timeline.locator("summary", { hasText: "Company incorporated" })).toContainText("First directors: Meera Joshi and Arvind Rao");
 });
 
-test("journey 4: every observation explains itself", async ({ page }) => {
+test("journey 4: every finding is useful closed and explains itself open", async ({ page }) => {
   await page.goto("/");
   const findings = page.locator(".finding");
   await expect(findings).toHaveCount(12);
+  await expect(page.getByRole("button", { name: "View explanation" })).toHaveCount(12); // nothing opens by itself
   for (const finding of await findings.all()) {
-    if ((await finding.getAttribute("open")) === null) await finding.locator("summary").click();
-    for (const part of ["What was found", "Why it matters", "How it was handled", "Does it change the figures?", "What not to assume"]) await expect(finding.getByText(part)).toBeVisible();
+    await expect(finding.locator(".effect")).toHaveText(/^(Figures unavailable|Changes the figures used|May affect interpretation|Does not change reported figures|Context only)$/);
+    await expect(finding.locator(".finding-head p")).toHaveText(/\.$/);
+    await finding.getByRole("button", { name: "View explanation" }).click();
   }
-  for (const label of ["Review recommended", "Data unavailable", "Unusual movement", "Duplicate detected", "Revised filing", "Information"]) await expect(page.locator(".finding .badge", { hasText: label }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hide explanation" })).toHaveCount(12); // all stay open together
+  for (const finding of await findings.all()) {
+    for (const part of ["Why it matters", "What FileSure did", "Effect on this report"]) await expect(finding.getByText(part, { exact: true })).toBeVisible();
+    expect((await finding.innerText()).split(/\s+/).length).toBeLessThanOrEqual(161); // the longest one before the redesign
+  }
+});
+
+test("observations can be counted, filtered and reset", async ({ page }) => {
+  await page.goto("/");
+  const quality = page.locator("#quality");
+  const filters = quality.getByRole("group", { name: "Show observations" });
+  await expect(filters.getByRole("button")).toHaveText(["12 All observations", "2 Needs verification", "2 Missing information", "3 Handled in this report", "5 Context to consider"]);
+  await expect(quality.locator(".group > h3")).toHaveText(["Needs verification 2", "Missing information 2", "Handled in this report 3", "Context to consider 5"]);
+  await filters.getByRole("button", { name: /Handled/ }).click();
+  await expect(quality.locator(".finding h4")).toHaveText(["FY 2021–22 accounts were revised", "S1081 appears twice", "Accounts are stated in 3 different units"]);
+  await expect(quality.getByRole("status")).toHaveText("Showing 3 of 12 observations");
+  await quality.getByRole("button", { name: "Show all observations" }).click();
+  await expect(quality.locator(".finding")).toHaveCount(12);
+  // A link to a finding works even when a filter hides it.
+  await filters.getByRole("button", { name: /Handled/ }).click();
+  await page.locator("#overview .attention").getByRole("link", { name: "No accounts for FY 2020–21" }).click();
+  await expect(page.locator("#finding-missing-2020")).toBeInViewport();
+  await expect(quality.locator(".finding")).toHaveCount(12);
+});
+
+test("an empty category says so without claiming the filings are clean", async ({ page }) => {
+  await serve(page, JSON.stringify({ company: "Part Co", filings: [ok] }));
+  await page.goto("/");
+  await page.locator(".filters").getByRole("button", { name: /0 Needs verification/ }).click();
+  await expect(page.locator("#quality .empty")).toContainText("does not prove the filings are complete or correct");
+  await page.getByRole("button", { name: "Show all observations" }).click();
+  await expect(page.locator(".finding")).toHaveCount(1);
+});
+
+test("a finding leads to its filing and its year, and the year leads back", async ({ page }) => {
+  await page.goto("/");
+  const unit = page.locator("#finding-unit-2023");
+  await unit.getByRole("button", { name: "Open filing S1239" }).click();
+  await expect(page.getByRole("dialog")).toContainText("8.91 lakhs");
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(unit).toBeInViewport();
+  await unit.getByRole("link", { name: /FY 2023–24/ }).click();
+  await expect(page.locator("#year-title")).toHaveText("FY 2023–24");
+  await expect(page.locator("#year-title")).toBeInViewport();
+  await page.locator("#year").getByRole("link", { name: "Check the FY 2023–24 revenue unit" }).click();
+  await expect(unit).toBeInViewport();
+  await expect(unit.getByRole("button", { name: "Hide explanation" })).toBeVisible();
+  const rise = page.locator("#finding-movement-2024");
+  await rise.getByRole("button", { name: "View explanation" }).click();
+  await expect(rise).toContainText("+12,521.8%");
+  await rise.getByRole("link", { name: "Check the FY 2023–24 revenue unit" }).click();
+  await expect(unit).toBeInViewport();
+});
+
+test("an address that names a finding opens it", async ({ page }) => {
+  await page.goto("/#finding-missing-2020");
+  const finding = page.locator("#finding-missing-2020");
+  await expect(finding.getByText("Why it matters")).toBeVisible();
+  await expect(finding).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Hide explanation" })).toHaveCount(1);
 });
 
 test("year labels sit under their own columns on a phone", async ({ page }) => {
@@ -130,7 +217,7 @@ test("year labels sit under their own columns on a phone", async ({ page }) => {
 for (const width of [320, 375, 1024]) test(`amounts in the year panel stay on one line at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 800 });
   await page.goto("/");
-  const cells = page.locator(".year-panel .readings tbody :is(th, td)");
+  const cells = page.locator(".year-panel > .readings tbody :is(th, td)");
   await expect(cells).toHaveCount(9);
   const split = await cells.evaluateAll((all) => all.flatMap((cell) => {
     const range = document.createRange();
@@ -141,7 +228,26 @@ for (const width of [320, 375, 1024]) test(`amounts in the year panel stay on on
   await noOverflow(page);
 });
 
+for (const width of [320, 1024]) test(`a filing’s names and amounts do not break at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto("/");
+  for (const id of ["S1190", "S1171"]) {
+    await page.locator("#quality").getByRole("button", { name: `Open filing ${id}` }).first().click();
+    const broken = await page.locator("dialog .fields tbody :is(th, td)").evaluateAll((cells) => cells.flatMap((cell) => {
+      const node = cell.firstChild!;
+      return [...node.textContent!.matchAll(/[^\s-]+/g)].flatMap((word) => {
+        const range = document.createRange();
+        range.setStart(node, word.index); range.setEnd(node, word.index + word[0].length);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1 ? [word[0]] : [];
+      });
+    }));
+    expect(broken).toEqual([]);
+    await page.getByRole("button", { name: "Close" }).click();
+  }
+});
+
 test("journey 5: the main tasks work on a phone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" }); // a script presses faster than the smooth scroll ends
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
   await page.getByRole("navigation").getByRole("link", { name: "Filings" }).click();
@@ -152,7 +258,21 @@ test("journey 5: the main tasks work on a phone", async ({ page }) => {
   await noOverflow(page);
   await page.getByRole("navigation").getByRole("link", { name: "Financials" }).click();
   await page.locator("#financials").getByRole("combobox", { name: "Financial year" }).selectOption("2023");
-  await expect(page.locator("#financials").getByRole("group")).toContainText("8.91 lakhs");
+  await expect(page.locator("#year")).toContainText("8.91 lakhs");
+  // Finding, explanation, filing, and back to the same place.
+  await page.getByRole("navigation").getByRole("link", { name: "Data quality" }).click();
+  await expect(page.locator("#quality-title")).toBeInViewport();
+  const finding = page.locator("#finding-missing-2020");
+  await finding.getByRole("button", { name: "View explanation" }).click();
+  await finding.getByRole("button", { name: "Open filing S1129" }).click();
+  const place = await page.evaluate(() => scrollY);
+  const box = (await page.getByRole("dialog").boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
+  expect(box.y + box.height).toBeLessThanOrEqual(800);
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(finding.getByText("Why it matters")).toBeInViewport();
+  expect(await page.evaluate(() => scrollY)).toBe(place);
 });
 
 test("filings can be searched, filtered, sorted and reset", async ({ page }) => {
@@ -178,14 +298,14 @@ test("filings can be searched, filtered, sorted and reset", async ({ page }) => 
 
 test("evidence can be opened, followed and closed with the keyboard alone", async ({ page }) => {
   await page.goto("/");
-  const flag = page.locator("#overview .latest").getByRole("button", { name: "Open filing S1266" });
-  await flag.focus();
+  const source = page.locator("#overview .latest").getByRole("button", { name: "Open filing S1266" });
+  await source.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("₹11,24,60,000");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(flag).toBeFocused();
+  await expect(source).toBeFocused();
   const revised = page.locator(".numbers").getByRole("button", { name: "Open filing S1171" });
   await revised.focus();
   await page.keyboard.press("Enter");
@@ -286,8 +406,7 @@ test("an unknown filing type is shown as filed, flagged and searchable", async (
   await page.goto("/");
   const finding = page.locator(".finding", { hasText: "“Charge modified” is not recognised" });
   await expect(finding).toContainText("cannot interpret");
-  await expect(finding).toContainText("Does it change the figures?");
-  await expect(finding).toContainText("It may.");
+  await expect(finding.locator(".effect")).toHaveText("May affect interpretation");
   await expect(page.locator("#coverage").getByRole("row", { name: /Unknown filing types/ })).toContainText("Not interpreted: Charge modified");
   await page.locator("#filings").getByLabel("Filing type").selectOption("Charge modified");
   await page.getByRole("button", { name: /Show details of U1/ }).click();
@@ -312,10 +431,11 @@ test("coverage, hypothetical figures and the method are easy to find", async ({ 
   await expect(coverage.getByRole("row", { name: /^Accounts/ })).toContainText("8 of 9 years have revenue and profit. No accounts for FY 2020–21.");
   await expect(coverage.getByRole("row", { name: /^Annual returns/ })).toContainText("None for FY 2018–19, FY 2019–20, FY 2020–21, FY 2021–22, FY 2023–24 and FY 2024–25.");
   await expect(coverage.getByRole("row", { name: /^Unusable/ })).toContainText("None found");
-  const unit = page.locator("#finding-0");
+  const unit = page.locator("#finding-unit-2023");
+  await unit.getByRole("button", { name: "View explanation" }).click();
   await expect(unit).toContainText("Hypothetical only");
   await expect(unit.locator(".hypothetical")).toContainText("This is not a corrected figure");
-  await page.locator("#quality").getByRole("link", { name: "how the figures were prepared" }).click();
+  await page.locator("#quality").getByRole("link", { name: "How the checks work" }).click();
   await expect(page.locator("#method-title")).toBeInViewport();
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
@@ -331,7 +451,7 @@ test("headline figures and findings lead to their filings", async ({ page }) => 
   await expect(latest).toContainText("calculated");
   await expect(latest.getByRole("button", { name: "Open filing S1266" })).toBeVisible();
   await expect(latest.getByRole("button", { name: "Open filing S1204" })).toBeVisible();
-  await expect(latest.getByRole("button", { name: /FY 2022–23.*Source S1204/ })).toBeVisible();
-  for (const statement of await page.locator(".story > div").all()) await expect(statement.locator(".flag").first()).toBeVisible();
-  for (const finding of await page.locator(".finding").all()) expect(await finding.locator(".flag").count()).toBeGreaterThan(0);
+  await expect(page.locator("#overview").getByRole("button", { name: /FY 2022–23.*Source S1204/ })).toBeVisible();
+  for (const statement of await page.locator(".story > div").all()) await expect(statement.locator(".source").first()).toBeVisible();
+  for (const finding of await page.locator(".finding").all()) expect(await finding.locator(".source").count()).toBeGreaterThan(0);
 });

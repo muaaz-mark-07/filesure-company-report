@@ -33,6 +33,9 @@ export function percent(value: number, signed = false): string {
   return signed && value > 0 ? `+${text}` : text;
 }
 
+/** Above a certain size a percentage misleads, so the change is given as “about 126 times”. */
+export const times = (pct: number) => `about ${number(Math.round(pct / 100 + 1), 0)} times`;
+
 export const count = (value: number) => number(value, 0);
 
 export function longDate(iso: string): string {

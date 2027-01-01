@@ -56,15 +56,36 @@ export interface Issue {
   severity: Severity;
   status: IssueStatus;
   title: string;
+  /** One sentence that makes sense on its own. */
+  summary: string;
+  /** The detail behind the summary. Same text as the summary when there is nothing to add. */
   what: string;
   impact: string;
   handling: string;
   limitation: string;
   /** What a figure would be under an assumption nobody has confirmed. Never used in a calculation. */
   hypothetical?: string;
+  /** A step the reader can take, where there is one. */
+  next?: string;
+  /** The ID of an issue to look at first. */
+  related?: string;
   /** Filing keys that support this issue. */
   evidence: string[];
   years: number[];
+}
+
+export type Category = "verify" | "missing" | "handled" | "context";
+export type Effect = "unavailable" | "changes" | "may_affect" | "none" | "context";
+
+/** An issue as the reader meets it. The issue keeps its own status and severity. */
+export interface Finding {
+  issue: Issue;
+  /** Unique element ID, so a finding can be linked to. */
+  anchor: string;
+  category: Category;
+  effect: Effect;
+  /** One sentence on the effect. */
+  note: string;
 }
 
 export interface Change {
@@ -110,6 +131,8 @@ export interface TimelineEvent {
   kind: FilingDetail["kind"];
   title: string;
   text: string;
+  /** Worked out by this report, not stated in the filing. */
+  calculated: string | null;
   fy: number | null;
   evidence: string[];
   tag: string | null;
@@ -147,6 +170,8 @@ export interface Report {
   filings: Filing[];
   periods: Period[];
   issues: Issue[];
+  /** The same issues, sorted into what the reader should do with them. */
+  findings: Finding[];
   timeline: TimelineEvent[];
   story: Story;
 }

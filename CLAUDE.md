@@ -1,10 +1,11 @@
 # Working on this project
 
-Before any major change, read all three:
+Before any major change, read all four:
 
 1. `docs/product-brief.md`: who the page is for and what it must do
 2. `docs/FileSure_Complete_Development_Plan.md`: scope and data rules
-3. `DESIGN.md`: colours, type, layout and components. Update it when the design changes.
+3. `docs/usability-audit.md`: what confused readers before, and why the page is arranged as it is
+4. `DESIGN.md`: colours, type, layout and components. Update it when the design changes.
 
 Rules:
 
@@ -16,7 +17,8 @@ Rules:
 - “Nothing found” may only be said when there was something to check.
 - Use neutral wording. No claims about fraud, compliance or the company’s health.
 - Every claim on the page needs the keys of the filings behind it.
-- To add a check, write a `Rule` in `src/domain/quality.ts`, add it to `rules`, describe it in `src/domain/ruleInfo.ts`, and test that it fires and that it stays quiet.
-- Check 320, 375, 768, 1024 and 1440px, and look at the screenshots in `test-results/shots`.
+- To add a check, write a `Rule` in `src/domain/quality.ts`, add it to `rules`, give it a one-sentence `summary`, set its category and effect in `src/domain/ruleInfo.ts`, and test that it fires and that it stays quiet.
+- A finding’s category (what to do) and effect (what it does to the figures) are separate. Never show a severity as a verdict.
+- Check 320, 360, 375, 390, 768, 1024 and 1440px, and look at the screenshots in `test-results/shots`.
 - Never commit secrets or edited AI chats.
 - Before finishing: `npm run lint`, `npm test`, `npm run build`, `npm run test:e2e`, then `npm run test:speed` on its own.

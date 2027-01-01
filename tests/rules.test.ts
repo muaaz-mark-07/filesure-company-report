@@ -78,7 +78,7 @@ describe("incomplete files", () => {
     expect(found.map((i) => i.title)).toEqual(["The filing type “Charge modified” is not recognised", "The filing type “Name change” is not recognised"]);
     expect(found[0]!.what).toMatch(/A1 and A2 .*cannot interpret.*includes revenue or profit fields, which were not used/);
     expect(found[1]!.what).not.toMatch(/revenue/);
-    expect(RULE_INFO["unknown-form"].analysis).toMatch(/It may/);
+    expect(RULE_INFO["unknown-form"]).toMatchObject({ category: "verify", effect: "may_affect" });
     expect(r.filings[0]).toMatchObject({ form: "Charge modified", raw: odd });
     expect(r.coverage.rows.find((c) => c.id === "unknown")).toMatchObject({ records: 3, state: "attention" });
     expect(r.assessment.state).toBe("unusable");

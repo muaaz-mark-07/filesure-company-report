@@ -6,7 +6,7 @@ export const STATUS_LABEL: Record<FilingStatus, string> = {
 };
 
 export const COVERAGE_LABEL: Record<CoverageRow["state"], string> = {
-  complete: "Complete", partial: "Partial", none: "None supplied", recorded: "Recorded", clear: "None found", attention: "Needs review",
+  complete: "Complete", partial: "Partial", none: "None supplied", recorded: "Recorded", clear: "None found", attention: "Needs verification",
 };
 
 export const CATEGORY: Record<TimelineEvent["kind"], string> = {

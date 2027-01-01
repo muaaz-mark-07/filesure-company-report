@@ -1,30 +1,42 @@
-/** What each rule means to a reader: its status label, and whether it changes the yearly figures. */
+import type { Category, Effect } from "./types";
+
+interface Info {
+  category: Category;
+  /** What it does to the revenue, profit and shareholder figures in this report. */
+  effect: Effect;
+  note: string;
+  /** True when the finding means some information could not be assessed. */
+  gap?: true;
+}
+
+/** How each rule is presented. Statuses and severities stay on the issue itself. */
 export const RULE_INFO = {
-  "unit-worth-checking": { label: "Review recommended", analysis: "Possibly. If the unit is wrong, so are this year’s figures and the changes into and out of it." },
-  "conflicting-records": { label: "Review recommended", analysis: "Yes. Nothing from these records is used in the figures." },
-  "loan-date-possible": { label: "Review recommended", analysis: "No. Loans are not part of the revenue and profit figures." },
-  "loans-unlinked": { label: "Information", analysis: "No. Loans are not part of the revenue and profit figures." },
-  "unknown-form": { label: "Review recommended", analysis: "It may. Nothing in the filing is used, so the figures leave out anything it says about revenue or profit." },
-  "amount-precision": { label: "Data unavailable", analysis: "Yes, if the amount is revenue or profit. It is then left out, not rounded." },
-  "amount-rounded": { label: "Information", analysis: "No. The difference is at most half a paisa." },
-  "loan-filing-order": { label: "Review recommended", analysis: "No. Loans are not part of the revenue and profit figures." },
-  "missing-year": { label: "Data unavailable", analysis: "Yes. The year has no figures, and the next one cannot be compared year on year." },
-  "large-revenue-change": { label: "Unusual movement", analysis: "No. Both figures are used as filed." },
-  "negative-revenue": { label: "Review recommended", analysis: "Yes. No margin is worked out for the year, and no growth is worked out from it." },
-  "unusual-margin": { label: "Unusual movement", analysis: "No. The margin is calculated in the usual way." },
-  "accounts-before-year-end": { label: "Review recommended", analysis: "No. The figures are used for the financial year written on the filing." },
-  "profit-to-loss": { label: "Unusual movement", analysis: "No. Both figures are used as filed." },
-  "short-first-year": { label: "Information", analysis: "No, but read the growth into the second year with care." },
-  "duplicate-record": { label: "Duplicate detected", analysis: "No. The record is counted once." },
-  "revision-applied": { label: "Revised filing", analysis: "Yes. The revised figures are used in place of the first ones." },
-  "mixed-units": { label: "Information", analysis: "No. Amounts are converted before they are compared." },
-  "missing-annual-returns": { label: "Data unavailable", analysis: "No. Shareholder numbers are not part of the yearly figures." },
-  "company-name-missing": { label: "Data unavailable", analysis: "No. The filings can still be read." },
-  "record-invalid": { label: "Review recommended", analysis: "Yes. The record is not used." },
-  "date-invalid": { label: "Data unavailable", analysis: "No, unless the date is needed to tell which revision is latest." },
-  "year-invalid": { label: "Data unavailable", analysis: "Yes. Any figures in the filing are left out of the yearly view." },
-  "field-unusable": { label: "Data unavailable", analysis: "Yes, if the field is revenue or profit. It is then shown as unavailable." },
-  "unit-unsupported": { label: "Data unavailable", analysis: "Yes. The filing’s amounts are left out." },
-} as const satisfies Record<string, { label: string; analysis: string }>;
+  "unit-worth-checking": { category: "verify", effect: "may_affect", note: "If the unit is wrong, so are this year’s figures." },
+  "conflicting-records": { category: "verify", effect: "unavailable", note: "Nothing from these records is used in the figures." },
+  "loan-date-possible": { category: "verify", effect: "none", note: "Loans are not part of the revenue and profit figures." },
+  "loan-filing-order": { category: "verify", effect: "none", note: "Loans are not part of the revenue and profit figures." },
+  "unknown-form": { category: "verify", effect: "may_affect", note: "The figures leave out anything this filing says about revenue or profit." },
+  "negative-revenue": { category: "verify", effect: "may_affect", note: "No margin is worked out for the year, and no growth is worked out from it." },
+  "accounts-before-year-end": { category: "verify", effect: "may_affect", note: "The figures are used for the financial year written on the filing." },
+  "record-invalid": { category: "verify", effect: "may_affect", note: "The record is not used, so anything it reports is left out." },
+  "date-invalid": { category: "verify", effect: "may_affect", note: "The date matters only if it decides which revision is latest.", gap: true },
+  "year-invalid": { category: "verify", effect: "unavailable", note: "Any figures in the filing are left out of the yearly view.", gap: true },
+  "unit-unsupported": { category: "verify", effect: "unavailable", note: "The filing’s amounts are left out.", gap: true },
+  "amount-precision": { category: "verify", effect: "unavailable", note: "The amount is left out, not rounded.", gap: true },
+  "missing-year": { category: "missing", effect: "unavailable", note: "The year has no figures, and the next one cannot be compared year on year.", gap: true },
+  "missing-annual-returns": { category: "missing", effect: "unavailable", note: "This is about shareholder numbers only. Revenue and profit are not affected.", gap: true },
+  "field-unusable": { category: "missing", effect: "unavailable", note: "The value is shown as unavailable, never as zero.", gap: true },
+  "company-name-missing": { category: "missing", effect: "none", note: "The filings can still be read.", gap: true },
+  "loans-unlinked": { category: "missing", effect: "none", note: "Loans are not part of the revenue and profit figures." },
+  "revision-applied": { category: "handled", effect: "changes", note: "Revenue, profit and margin for the year come from the revised filing." },
+  "amount-rounded": { category: "handled", effect: "changes", note: "The difference is at most half a paisa." },
+  "duplicate-record": { category: "handled", effect: "none", note: "No amount is counted twice." },
+  "mixed-units": { category: "handled", effect: "none", note: "The amounts are the same, written in one unit." },
+  "large-revenue-change": { category: "context", effect: "context", note: "No figure is changed." },
+  "unusual-margin": { category: "context", effect: "context", note: "No figure is changed." },
+  "profit-to-loss": { category: "context", effect: "context", note: "No figure is changed." },
+  "short-first-year": { category: "context", effect: "may_affect", note: "Read the growth into the second year with care." },
+} as const satisfies Record<string, Info>;
 
 export type RuleId = keyof typeof RULE_INFO;
+export const ruleInfo = (id: RuleId): Info => RULE_INFO[id];

@@ -14,18 +14,16 @@ export function EvidenceProvider({ filings, children }: { filings: Filing[]; chi
   );
 }
 
-const FLAG_LIMIT = 12;
-
-/** Flags that open the source record behind a statement. Records sharing an ID share a flag. */
-export function Flags({ keys }: { keys: string[] }) {
+/** Filing IDs that open the source record behind a statement. Records sharing an ID share a button. */
+export function Sources({ keys, limit = 12 }: { keys: string[]; limit?: number }) {
   const { byKey, open } = useEvidence();
   const [all, setAll] = useState(false);
   const ids = [...new Set(keys.map((key) => byKey.get(key)?.id).filter((id) => id !== undefined))];
   if (!ids.length) return null;
   return (
-    <span className="flags">
-      {(all ? ids : ids.slice(0, FLAG_LIMIT)).map((id) => <button key={id} type="button" className="flag" aria-label={`Open filing ${id}`} onClick={() => open(id)}>{id}</button>)}
-      {!all && ids.length > FLAG_LIMIT && <button type="button" className="link" onClick={() => setAll(true)}>Show all {ids.length.toLocaleString("en-IN")} filings</button>}
+    <span className="sources">
+      {(all ? ids : ids.slice(0, limit)).map((id) => <button key={id} type="button" className="source" aria-label={`Open filing ${id}`} onClick={() => open(id)}>{id}</button>)}
+      {!all && ids.length > limit && <button type="button" className="link" onClick={() => setAll(true)}>Show all {ids.length.toLocaleString("en-IN")} filings</button>}
     </span>
   );
 }
@@ -52,7 +50,7 @@ function FilingDialog({ id, onClose }: { id: string; onClose: () => void }) {
         </header>
         {records.length > 1 && <p>{records.length} records in the file share this ID.</p>}
         {records.map((f) => <FilingRecord key={f.key} filing={f} hideRelated />)}
-        {related.length > 0 && <p>Related filings: <Flags keys={related} /></p>}
+        {related.length > 0 && <p>Related filings: <Sources keys={related} /></p>}
       </div>
     </dialog>
   );

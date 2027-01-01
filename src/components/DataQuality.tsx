@@ -1,17 +1,10 @@
+import { CATEGORIES, countByCategory, EFFECT_LABEL } from "../domain/findings";
 import { count, fyLabel } from "../domain/format";
-import { RULE_INFO } from "../domain/ruleInfo";
-import type { IssueStatus, Report } from "../domain/types";
-import { Flags } from "./Evidence";
-import { Icon, type IconName } from "./Icon";
-import { ShowMore } from "./ShowMore";
+import type { Category, Finding, Report } from "../domain/types";
+import { Sources } from "./Evidence";
 import { COVERAGE_LABEL } from "./labels";
+import { ShowMore } from "./ShowMore";
 import { Term, Text } from "./Text";
-
-const GROUPS: { status: IssueStatus; title: string; intro: string; icon: IconName }[] = [
-  { status: "review_required", title: "Review recommended", intro: "Check the original documents before relying on these.", icon: "review" },
-  { status: "resolved", title: "Already handled", intro: "Found in the file and dealt with in this report.", icon: "done" },
-  { status: "informational", title: "For information", intro: "Nothing to fix. These help you read the figures fairly.", icon: "info" },
-];
 
 const UNKNOWNS: [string, string][] = [
   ["What the business does", "No filing describes its products, customers or market."],
@@ -22,65 +15,119 @@ const UNKNOWNS: [string, string][] = [
   ["Which kind of profit is reported", "The file does not say whether it is before or after tax."],
 ];
 
-export function DataQuality({ report, opened, onToggle }: { report: Report; opened: ReadonlySet<number>; onToggle: (index: number, open: boolean) => void }) {
-  const { issues, assessment, coverage } = report;
-  const numbered = issues.map((issue, index) => ({ issue, index }));
+const PAGE = 25;
+
+interface Props {
+  report: Report;
+  opened: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  filter: Category | null;
+  onFilter: (category: Category | null) => void;
+  onYear: (fy: number) => void;
+  onFinding: (id: string) => void;
+}
+
+export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear, onFinding }: Props) {
+  const { findings, assessment, coverage, periods } = report;
+  const counts = countByCategory(findings);
+  const shown = CATEGORIES.filter(({ id }) => (filter ? id === filter : counts[id] > 0));
+  const row = { periods, onToggle, onYear, onFinding, findings };
   return (
     <section id="quality" className="section" aria-labelledby="quality-title">
-      <h2 id="quality-title">Data quality</h2>
-      <p className="lead">What the file covers, what was found in it, and what not to assume. See also <a href="#method">how the figures were prepared</a>.</p>
-      <div className={`panel assessment ${assessment.state}`} data-state={assessment.state}>
-        <Icon name={assessment.state === "clear" || assessment.state === "assessed" ? "done" : "review"} />
-        <div><h3>{assessment.title}</h3><p>{assessment.text}</p></div>
+      <h2 id="quality-title">Data quality and coverage</h2>
+      <p className="lead">What was found in the filings, what needs checking and how the report handled it. <a href="#method">How the checks work</a></p>
+      <div className="assessment" data-state={assessment.state}>
+        <h3>{assessment.title}</h3><p>{assessment.text}</p>
       </div>
-      {assessment.state !== "no_records" && (
-        <div id="coverage" className="coverage">
-          <h3>What the file covers</h3>
-          <table className="stack">
-            <thead><tr><th scope="col">Information</th><th scope="col">Records</th><th scope="col">Status</th><th scope="col">What that means</th></tr></thead>
-            <tbody>
-              {coverage.rows.map((row) => (
-                <tr key={row.id}>
-                  <th scope="row">{row.label}</th>
-                  <td data-label="Records">{count(row.records)}</td>
-                  <td data-label="Status"><span className={["partial", "attention"].includes(row.state) ? "badge review" : "badge"}>{COVERAGE_LABEL[row.state]}</span></td>
-                  <td className="wide"><Text>{row.summary}</Text> <Flags keys={row.evidence} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {GROUPS.map(({ status, title, intro, icon }) => {
-        const group = numbered.filter(({ issue }) => issue.status === status);
-        return group.length > 0 && (
-          <div key={status} className="split">
-            <div className={`split-head ${status}`}><h3><Icon name={icon} />{title} <span className="total">{count(group.length)}</span></h3><p>{intro}</p></div>
-            <div>
-              <ShowMore items={group} limit={25} noun="observations">
-                {(shown) => shown.map(({ issue, index }) => (
-                  <details key={issue.id} id={`finding-${index}`} className="finding" open={opened.has(index)} onToggle={(e) => onToggle(index, e.currentTarget.open)}>
-                    <summary><span className="finding-title"><Text>{issue.title}</Text></span><span className={status === "review_required" ? "badge review" : "badge"}>{RULE_INFO[issue.ruleId].label}</span></summary>
-                    <dl>
-                      <dt>What was found</dt><dd><Text>{issue.what}</Text></dd>
-                      {issue.hypothetical && <><dt><Term name="hypothetical">Hypothetical only</Term></dt><dd className="hypothetical"><Text>{issue.hypothetical}</Text></dd></>}
-                      {(issue.evidence.length > 0 || issue.years.length > 0) && <><dt>Years and filings</dt><dd>{issue.years.length > 0 && <Text>{`${issue.years.map(fyLabel).join(", ")} `}</Text>}<Flags keys={issue.evidence} /></dd></>}
-                      <dt>Why it matters</dt><dd><Text>{issue.impact}</Text></dd>
-                      <dt>How it was handled</dt><dd><Text>{issue.handling}</Text></dd>
-                      <dt>Does it change the figures?</dt><dd>{RULE_INFO[issue.ruleId].analysis}</dd>
-                      <dt>What not to assume</dt><dd><Text>{issue.limitation}</Text></dd>
-                    </dl>
-                  </details>
-                ))}
-              </ShowMore>
-            </div>
+
+      {findings.length > 0 && (
+        <>
+          <div className="filters" role="group" aria-label="Show observations">
+            <button type="button" aria-pressed={filter === null} onClick={() => onFilter(null)}><strong>{count(findings.length)}</strong> All observations</button>
+            {CATEGORIES.map(({ id, title }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => onFilter(id)}><strong>{count(counts[id])}</strong> {title}</button>)}
           </div>
-        );
-      })}
-      {assessment.state !== "no_records" && <div className="split">
-        <div className="split-head"><h3>What these filings cannot tell you</h3></div>
-        <dl className="unknowns">{UNKNOWNS.map(([what, why]) => <div key={what}><dt>{what}</dt><dd>{why}</dd></div>)}</dl>
-      </div>}
+          <div className="results">
+            <p role="status">{filter ? `Showing ${count(counts[filter])} of ${count(findings.length)} observations` : `Showing all ${count(findings.length)} observations. In each group, those that touch the figures come first.`}</p>
+            {filter && <button type="button" className="button" onClick={() => onFilter(null)}>Show all observations</button>}
+          </div>
+          {shown.map(({ id, title, intro }) => {
+            const group = findings.filter((f) => f.category === id);
+            return (
+              <div key={id} className="group" data-category={id}>
+                <h3>{title} <span className="total">{count(group.length)}</span></h3>
+                <p className="muted">{intro}</p>
+                {!group.length ? <p className="empty">No check raised this kind of observation. That does not prove the filings are complete or correct.</p> : (
+                  // A linked finding must be on the page, however far down the list it is.
+                  <ShowMore items={group} limit={Math.max(PAGE, group.findLastIndex((f) => opened.has(f.issue.id)) + 1)} noun="observations">
+                    {(page) => page.map((f) => <FindingRow key={f.issue.id} finding={f} open={opened.has(f.issue.id)} {...row} />)}
+                  </ShowMore>
+                )}
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {assessment.state !== "no_records" && (
+        <>
+          <div id="coverage" className="coverage">
+            <h3>What the file covers</h3>
+            <table className="stack">
+              <thead><tr><th scope="col">Information</th><th scope="col">Records</th><th scope="col">Status</th><th scope="col">What that means</th></tr></thead>
+              <tbody>
+                {coverage.rows.map((c) => (
+                  <tr key={c.id}>
+                    <th scope="row">{c.label}</th>
+                    <td data-label="Records">{count(c.records)}</td>
+                    <td data-label="Status">{COVERAGE_LABEL[c.state]}</td>
+                    <td className="wide"><Text>{c.summary}</Text> <Sources keys={c.evidence} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div id="unknowns" className="coverage">
+            <h3>What these filings cannot tell you</h3>
+            <dl className="unknowns">{UNKNOWNS.map(([what, why]) => <div key={what}><dt>{what}</dt><dd>{why}</dd></div>)}</dl>
+          </div>
+        </>
+      )}
     </section>
+  );
+}
+
+interface RowProps extends Pick<Props, "onToggle" | "onYear" | "onFinding"> { finding: Finding; open: boolean; periods: Report["periods"]; findings: Finding[] }
+
+/** Closed, a finding still says what happened, what it affects, and where it comes from. */
+function FindingRow({ finding: { issue, anchor, effect, note }, open, periods, findings, onToggle, onYear, onFinding }: RowProps) {
+  const related = issue.related && findings.find((f) => f.issue.id === issue.related);
+  const years = issue.years.filter((fy) => periods.some((p) => p.fy === fy));
+  return (
+    <article id={anchor} className="finding" aria-labelledby={`${anchor}-title`}>
+      <div className="finding-head">
+        <h4 id={`${anchor}-title`}><Text>{issue.title}</Text></h4>
+        <p><Text>{issue.summary}</Text></p>
+        <div className="finding-meta">
+          <span className={`effect effect-${effect}`}>{EFFECT_LABEL[effect]}</span>
+          {years.length > 0 && (years.length <= 2
+            ? years.map((fy) => <a key={fy} href="#year" aria-label={`${fyLabel(fy)}, see its figures`} onClick={() => onYear(fy)}>{fyLabel(fy)}</a>)
+            : <span>{count(years.length)} financial years</span>)}
+          <Sources keys={issue.evidence} limit={3} />
+        </div>
+        <button type="button" className="button quiet" aria-expanded={open} aria-controls={`${anchor}-body`} aria-describedby={`${anchor}-title`} onClick={() => onToggle(issue.id)}>{open ? "Hide explanation" : "View explanation"}</button>
+      </div>
+      <dl id={`${anchor}-body`} className="finding-body" hidden={!open}>
+        {(issue.what !== issue.summary || issue.hypothetical) && (
+          <div><dt>What we found</dt><dd>
+            {issue.what !== issue.summary && <p><Text>{issue.what}</Text></p>}
+            {issue.hypothetical && <p className="hypothetical"><strong><Term name="hypothetical">Hypothetical only.</Term></strong> <Text>{issue.hypothetical}</Text></p>}
+          </dd></div>
+        )}
+        <div><dt>Why it matters</dt><dd><Text>{`${issue.impact} ${issue.limitation}`}</Text></dd></div>
+        <div><dt>What FileSure did</dt><dd><Text>{issue.handling}</Text></dd></div>
+        <div><dt>Effect on this report</dt><dd>{note}</dd></div>
+        {issue.next && <div><dt>What to check next</dt><dd><Text>{issue.next}</Text>{related && <> <a href={`#${related.anchor}`} onClick={() => onFinding(related.issue.id)}><Text>{related.issue.title}</Text></a></>}</dd></div>}
+      </dl>
+    </article>
   );
 }

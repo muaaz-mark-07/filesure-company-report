@@ -38,7 +38,7 @@ export function App() {
   if (!result) return <main className="state" aria-busy="true"><p role="status">Reading the filings…</p></main>;
   if (!result.ok) {
     return (
-      <main className="state" role="alert">
+      <main className="state error" role="alert">
         <h1>{result.title}</h1>
         <p>{result.detail}</p>
         <button type="button" className="button" onClick={() => { setResult(null); setAttempt((n) => n + 1); }}>Try again</button>

@@ -48,7 +48,7 @@ export function ingest(source: string): IngestResult {
   if (!company.success) {
     issues.push({
       id: "company-name", ruleId: "company-name-missing", group: "structure", severity: "warning", status: "review_required",
-      title: "The file does not name the company", what: "The “company” field is missing or blank.",
+      title: "The file does not name the company", summary: "The company name is missing or blank.", what: "The “company” field is missing or blank.",
       impact: "The report cannot say who the filings belong to.", handling: "The name is shown as unavailable.",
       limitation: "The filings themselves can still be read.", evidence: [], years: [],
     });
@@ -72,7 +72,7 @@ function readRecord(raw: unknown, position: number, issues: Issue[], written: Fi
   const problem = (ruleId: RuleId, title: string, what: string, impact: string, handling: string) =>
     issues.push({
       id: `${ruleId}:${key}:${issues.length}`, ruleId, group: "record", severity: "warning", status: "review_required",
-      title, what, impact, handling, limitation: "Only the source document can settle what the value should be.", evidence: [key], years: [],
+      title, summary: what, what, impact, handling, limitation: "The file does not show what the value should be.", next: `Compare ${id} with the source document.`, evidence: [key], years: [],
     });
 
   const filing: Filing = {
@@ -119,7 +119,7 @@ function readRecord(raw: unknown, position: number, issues: Issue[], written: Fi
     if (result.rounded) {
       issues.push({
         id: `amount-rounded:${key}:${name}`, ruleId: "amount-rounded", group: "record", severity: "info", status: "informational",
-        title: `The ${label} in ${id} was rounded to the nearest paisa`, what: `The “${name}” field reads ${digits} ${unit}, which is finer than one paisa.`,
+        title: `The ${label} in ${id} was rounded to the nearest paisa`, summary: "The filed amount is finer than one paisa.", what: `The “${name}” field reads ${digits} ${unit}, which is finer than one paisa.`,
         impact: "The converted amount differs from the filed one by half a paisa at most.", handling: "It was rounded to the nearest paisa, with halves rounded away from zero. The filed digits are kept.",
         limitation: "Such fine detail may come from how the file was made.", evidence: [key], years: filing.fy === null ? [] : [filing.fy],
       });

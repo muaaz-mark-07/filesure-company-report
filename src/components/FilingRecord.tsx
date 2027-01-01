@@ -1,6 +1,6 @@
 import { count, fyLabel, inr, inrFull, longDate } from "../domain/format";
 import type { Filing, Money } from "../domain/types";
-import { Flags } from "./Evidence";
+import { Sources } from "./Evidence";
 import { STATUS_LABEL } from "./labels";
 
 const money = (m: Money | null) => (m ? (inr(m.paise) === inrFull(m.paise) ? inr(m.paise) : `${inrFull(m.paise)} (${inr(m.paise)})`) + (m.rounded ? ", rounded to the paisa" : "") : "Unavailable");
@@ -43,11 +43,11 @@ export function FilingRecord({ filing: f, hideRelated }: { filing: Filing; hideR
   return (
     <div className="record">
       <p><strong>{STATUS_LABEL[f.status]}.</strong> {f.statusReason}</p>
-      <table className="readings">
+      <table className="readings fields">
         <thead><tr><th scope="col">Field</th><th scope="col">In the filing</th><th scope="col">Read as</th></tr></thead>
-        <tbody>{readings(f).map(([label, filed, read]) => <tr key={label}><th scope="row">{label}</th><td>{filed}</td><td>{read}</td></tr>)}</tbody>
+        <tbody>{readings(f).map(([label, filed, read]) => <tr key={label}><th scope="row">{label}</th><td data-label="In the filing">{filed}</td><td data-label="Read as">{read}</td></tr>)}</tbody>
       </table>
-      {!hideRelated && f.related.length > 0 && <p>Related filings: <Flags keys={f.related} /></p>}
+      {!hideRelated && f.related.length > 0 && <p>Related filings: <Sources keys={f.related} /></p>}
       <details className="original"><summary>Original record, number {f.position} in the file</summary><pre tabIndex={0}>{original(f)}</pre></details>
     </div>
   );
