@@ -2,7 +2,9 @@ import { CATEGORIES, countByCategory, EFFECT_LABEL } from "../domain/findings";
 import { count, fyLabel } from "../domain/format";
 import type { Category, Finding, Report } from "../domain/types";
 import { Sources } from "./Evidence";
+import { Icon } from "./Icon";
 import { COVERAGE_LABEL } from "./labels";
+import { Section } from "./Section";
 import { ShowMore } from "./ShowMore";
 import { Term, Text } from "./Text";
 
@@ -33,9 +35,8 @@ export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear
   const shown = CATEGORIES.filter(({ id }) => (filter ? id === filter : counts[id] > 0));
   const row = { periods, onToggle, onYear, onFinding, findings };
   return (
-    <section id="quality" className="section" aria-labelledby="quality-title">
-      <h2 id="quality-title">Data quality and coverage</h2>
-      <p className="lead">What was found in the filings, what needs checking and how the report handled it. <a href="#method">How the checks work</a></p>
+    <Section id="quality" title="Data quality and coverage" aside={findings.length ? [count(findings.length), findings.length === 1 ? "observation" : "observations"] : undefined}
+      lead={<>What was found in the filings, what needs checking and how the report handled it. <a href="#method">How the checks work</a></>}>
       <div className="assessment" data-state={assessment.state}>
         <h3>{assessment.title}</h3><p>{assessment.text}</p>
       </div>
@@ -44,7 +45,7 @@ export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear
         <>
           <div className="filters" role="group" aria-label="Show observations">
             <button type="button" aria-pressed={filter === null} onClick={() => onFilter(null)}><strong>{count(findings.length)}</strong> All observations</button>
-            {CATEGORIES.map(({ id, title }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => onFilter(id)}><strong>{count(counts[id])}</strong> {title}</button>)}
+            {CATEGORIES.map(({ id, title }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => onFilter(id)} className={`is-${id}`}><strong>{count(counts[id])}</strong> {title}<Icon name={id} /></button>)}
           </div>
           <div className="results">
             <p role="status">{filter ? `Showing ${count(counts[filter])} of ${count(findings.length)} observations` : `Showing all ${count(findings.length)} observations. In each group, those that touch the figures come first.`}</p>
@@ -53,14 +54,16 @@ export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear
           {shown.map(({ id, title, intro }) => {
             const group = findings.filter((f) => f.category === id);
             return (
-              <div key={id} className="group" data-category={id}>
-                <h3>{title} <span className="total">{count(group.length)}</span></h3>
+              <div key={id} className={`group is-${id}`} data-category={id}>
+                <h3><Icon name={id} size={22} />{title} <span className="total">{count(group.length)}</span></h3>
                 <p className="muted">{intro}</p>
                 {!group.length ? <p className="empty">No check raised this kind of observation. That does not prove the filings are complete or correct.</p> : (
                   // A linked finding must be on the page, however far down the list it is.
+                  <div className="sheet findings">
                   <ShowMore items={group} limit={Math.max(PAGE, group.findLastIndex((f) => opened.has(f.issue.id)) + 1)} noun="observations">
                     {(page) => page.map((f) => <FindingRow key={f.issue.id} finding={f} open={opened.has(f.issue.id)} {...row} />)}
                   </ShowMore>
+                  </div>
                 )}
               </div>
             );
@@ -72,19 +75,19 @@ export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear
         <>
           <div id="coverage" className="coverage">
             <h3>What the file covers</h3>
-            <table className="stack">
+            <div className="sheet table-sheet"><table className="stack">
               <thead><tr><th scope="col">Information</th><th scope="col">Records</th><th scope="col">Status</th><th scope="col">What that means</th></tr></thead>
               <tbody>
                 {coverage.rows.map((c) => (
                   <tr key={c.id}>
                     <th scope="row">{c.label}</th>
                     <td data-label="Records">{count(c.records)}</td>
-                    <td data-label="Status">{COVERAGE_LABEL[c.state]}</td>
+                    <td data-label="Status"><span className={`state-${c.state}`}>{COVERAGE_LABEL[c.state]}</span></td>
                     <td className="wide"><Text>{c.summary}</Text> <Sources keys={c.evidence} /></td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
           <div id="unknowns" className="coverage">
             <h3>What these filings cannot tell you</h3>
@@ -92,19 +95,20 @@ export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear
           </div>
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
 interface RowProps extends Pick<Props, "onToggle" | "onYear" | "onFinding"> { finding: Finding; open: boolean; periods: Report["periods"]; findings: Finding[] }
 
 /** Closed, a finding still says what happened, what it affects, and where it comes from. */
-function FindingRow({ finding: { issue, anchor, effect, note }, open, periods, findings, onToggle, onYear, onFinding }: RowProps) {
+function FindingRow({ finding: { issue, anchor, effect, note, kind }, open, periods, findings, onToggle, onYear, onFinding }: RowProps) {
   const related = issue.related && findings.find((f) => f.issue.id === issue.related);
   const years = issue.years.filter((fy) => periods.some((p) => p.fy === fy));
   return (
     <article id={anchor} className="finding" aria-labelledby={`${anchor}-title`}>
       <div className="finding-head">
+        <span className="finding-kind">{kind}</span>
         <h4 id={`${anchor}-title`}><Text>{issue.title}</Text></h4>
         <p><Text>{issue.summary}</Text></p>
         <div className="finding-meta">
@@ -114,7 +118,7 @@ function FindingRow({ finding: { issue, anchor, effect, note }, open, periods, f
             : <span>{count(years.length)} financial years</span>)}
           <Sources keys={issue.evidence} limit={3} />
         </div>
-        <button type="button" className="button quiet" aria-expanded={open} aria-controls={`${anchor}-body`} aria-describedby={`${anchor}-title`} onClick={() => onToggle(issue.id)}>{open ? "Hide explanation" : "View explanation"}</button>
+        <button type="button" className="button quiet" aria-expanded={open} aria-controls={`${anchor}-body`} aria-describedby={`${anchor}-title`} onClick={() => onToggle(issue.id)}>{open ? "Hide explanation" : "View explanation"}<Icon name="down" size={18} /></button>
       </div>
       <dl id={`${anchor}-body`} className="finding-body" hidden={!open}>
         {(issue.what !== issue.summary || issue.hypothetical) && (

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Brand } from "./components/Header";
 import { ReportPage } from "./components/ReportPage";
+import { Icon } from "./components/Icon";
 import { buildReport } from "./domain/report";
 import type { ReportResult } from "./domain/types";
 
@@ -35,14 +37,17 @@ export function App() {
     if (result?.ok) document.title = `${result.report.company}: company story`;
   }, [result]);
 
-  if (!result) return <main className="state" aria-busy="true"><p role="status">Reading the filings…</p></main>;
+  if (!result) return <><div className="top bare"><div className="wrap top-name"><Brand /></div></div><main className="state" aria-busy="true"><p role="status">Reading the filings…</p></main></>;
   if (!result.ok) {
     return (
-      <main className="state error" role="alert">
-        <h1>{result.title}</h1>
-        <p>{result.detail}</p>
-        <button type="button" className="button" onClick={() => { setResult(null); setAttempt((n) => n + 1); }}>Try again</button>
-      </main>
+      <>
+        <div className="top bare"><div className="wrap top-name"><Brand /></div></div>
+        <main className="state error" role="alert">
+          <h1><Icon name="verify" size={24} />{result.title}</h1>
+          <p>{result.detail}</p>
+          <button type="button" className="button primary" onClick={() => { setResult(null); setAttempt((n) => n + 1); }}>Try again</button>
+        </main>
+      </>
     );
   }
   return <ReportPage report={result.report} />;

@@ -83,6 +83,8 @@ export interface Finding {
   /** Unique element ID, so a finding can be linked to. */
   anchor: string;
   category: Category;
+  /** What sort of thing it is, in a word or two. */
+  kind: string;
   effect: Effect;
   /** One sentence on the effect. */
   note: string;

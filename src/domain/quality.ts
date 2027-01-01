@@ -115,7 +115,7 @@ const unitScale: Rule = ({ filings, periods }) => {
       hypothetical: `If the same number were in ${fit.unit}, it would be ${inr(fit.money.paise)}, closer to the years around it. This is not a corrected figure and is not used anywhere.`,
       impact: "The changes into and out of this year depend on it.",
       handling: "Kept the filed figure. Nothing was corrected.",
-      limitation: "Do not assume the unit is wrong. Revenue may really have changed for one year.",
+      limitation: "Do not assume the unit is wrong. Revenue may have changed for one year.",
       next: `Compare the unit in ${filing.id} with the original accounts for the year.`,
       evidence: [filing.key], years: [p.fy],
     }];

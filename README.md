@@ -62,7 +62,7 @@ There is no backend: one static file does not need one. Charts are plain HTML ba
 - **The timeline never invents a date.** A year without accounts appears under coverage, not as an event.
 - **No news is not good news.** An empty or unusable file gets its own message, never “no problems found”.
 
-More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/audit.md), [data audit](docs/data-audit.md), [design](DESIGN.md), [AI skills used](docs/skill-usage.md), [AI chats](ai-chats/).
+More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/audit.md), [data audit](docs/data-audit.md), [design](DESIGN.md) ([computer](docs/screenshots/redesign-1440-full.jpg), [phone](docs/screenshots/redesign-375-full.jpg)), [AI skills used](docs/skill-usage.md), [AI chats](ai-chats/).
 
 ## Known limits
 

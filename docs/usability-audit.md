@@ -83,10 +83,31 @@ Screenshots: [before](screenshots/before-1440-quality.jpg) and [after](screensho
 
 ## Still to improve
 - An open finding is about as long as before. The page is slightly longer. Closed findings now carry their own summary, and the gain is in finding things sooner, not in scrolling less.
-- The phone menu has no Overview link. The brand name leads there, but it scrolls out of view.
 - Source IDs such as S1239 mean nothing to an owner until pressed.
 - “What FileSure did” uses the brand name in a project that is not an official FileSure product. The footer says so.
 - Not tested with a screen reader, a physical phone or Safari itself.
+
+## Visual redesign, 1 January 2027
+
+A second expert review looked at the page’s appearance. No real people took part.
+
+| # | Problem seen on screen | Severity | Change |
+|---|---|---|---|
+| 21 | Six sections on one pale background, all with the same rules and blue | High | Each section opens with its own tinted band, symbol and colour |
+| 22 | The header was white on near-white, with no company name or sample label | Medium | Navy header with both |
+| 23 | Revenue and profit bars were the same blue | Medium | One colour for each measure, in every chart |
+| 24 | The timeline was a list of rows, with every filing type alike | Medium | One rail, with a symbol for each type |
+| 25 | A possible error, a duplicate and an unusual movement looked alike | High | Each finding says what sort of thing it is, and only the group to verify is outlined |
+| 26 | The yearly table mixed filed and calculated columns | Medium | Converted, calculated and source columns are separated |
+| 27 | Method was a grid of 14 equal paragraphs | Medium | Six steps in order, then rules that open |
+| 28 | The phone menu had no Overview link | Medium | One button that names the section and opens all six |
+| 29 | Choosing a year rebuilt the panel, so the keyboard lost its place | High | The panel stays. Previous and next buttons were added |
+
+**Found in the new design and fixed before release:** dates running under timeline symbols, year labels colliding, figures stacked on phones, dates touching a link at 320px, and opened records aligned to the wrong edge. Browser tests now cover the first, second, fourth and fifth.
+
+**Trade-offs.** The phone menu takes two presses instead of one, in exchange for readable names and all six sections. The page is about as long as before. Some numbers above this section describe the earlier version.
+
+Screenshots: [computer](screenshots/redesign-1440-full.jpg), [phone](screenshots/redesign-375-full.jpg), and each section in [screenshots](screenshots/).
 
 ## Feedback from real people
 None collected yet.

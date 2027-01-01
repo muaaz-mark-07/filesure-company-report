@@ -2,6 +2,7 @@ import { count, fyLabel, fyShort, inr, longDate, percent, plural } from "../doma
 import { asFiled, describeChange, steadierComparison } from "../domain/story";
 import type { Report } from "../domain/types";
 import { Sources } from "./Evidence";
+import { Icon } from "./Icon";
 import { Term, Text } from "./Text";
 import { YearChart } from "./YearChart";
 
@@ -22,16 +23,19 @@ export function Overview({ report, flagged, onYear, onFinding }: Props) {
 
   return (
     <section id="overview" className="section overview" aria-labelledby="company">
+      <div className="cover"><div className="wrap">
       <h1 id="company">{report.company}</h1>
       <p className="identity">
         {start?.filed && <span>Incorporation filed {longDate(start.filed)}</span>}
         {report.note && <span className="sample">Sample data. {report.note}</span>}
       </p>
       <p className="headline"><Text>{story.headline}</Text></p>
+      </div></div>
 
-      <div className="key-grid">
+      <div className="wrap">
+      <div className="key-grid sheet">
         {latest ? (
-          <div className="panel latest">
+          <div className="latest">
             <h2><Text>{`Latest accounts, ${fyLabel(latest.fy)}`}</Text> <Sources keys={latest.chosen ? [latest.chosen] : []} /></h2>
             <dl className="metrics">
               <div><dt>Revenue</dt><dd>{latest.revenue ? inr(latest.revenue.paise) : "Unavailable"}{latest.revenue && <small>filed as {asFiled(latest.revenue)}</small>}</dd></div>
@@ -42,7 +46,7 @@ export function Overview({ report, flagged, onYear, onFinding }: Props) {
               : latest.revenueChange ? `Revenue is ${describeChange(latest.revenueChange)}.` : "There is no earlier year to compare with."}</Text> <Sources keys={(steadier ?? latest.revenueChange)?.evidence.slice(0, 1) ?? []} /></p>
           </div>
         ) : (
-          <div className="panel"><h2>{filings.length ? "No yearly figures" : assessment.title}</h2><p>{filings.length ? "" : `${assessment.text} `}Charts appear once the file includes an accounts filing with a financial year, a unit, revenue and profit.</p></div>
+          <div className="latest"><h2>{filings.length ? "No yearly figures" : assessment.title}</h2><p>{filings.length ? "" : `${assessment.text} `}Charts appear once the file includes an accounts filing with a financial year, a unit, revenue and profit.</p></div>
         )}
         <dl className="facts">
           <div><dt>Years with accounts</dt><dd>{periods.length ? `${reported} of ${periods.length}` : "None"}{periods.length > 0 && <small>FY {fyShort(periods[0]!.fy)} to {fyShort(periods.at(-1)!.fy)}</small>}</dd></div>
@@ -50,17 +54,18 @@ export function Overview({ report, flagged, onYear, onFinding }: Props) {
           <div><dt>Observations</dt><dd>{assessment.state === "no_records" ? "Not assessed" : count(findings.length)}{verify > 0 && <small><a href="#quality">{plural(verify, "needs", "need")} verification</a></small>}</dd></div>
           <div><dt>Filings read</dt><dd>{count(filings.length)}{repeats > 0 && <small>{plural(repeats, "duplicate")} counted once</small>}</dd></div>
         </dl>
+        {latest && <p className="paths"><a href="#financials">See all years and comparisons <Icon name="arrow" size={18} /></a><a href="#filings">Open the source filings <Icon name="arrow" size={18} /></a></p>}
       </div>
 
       {attention.length > 0 && (
         <div className="attention">
           <h2>Before you rely on the figures</h2>
+          <a className="see-all" href="#quality">{`See all ${plural(findings.length, "observation")}`}</a>
           <ul>
-            {attention.slice(0, ATTENTION_LIMIT).map(({ issue, anchor }) => (
-              <li key={issue.id}><a href={`#${anchor}`} onClick={() => onFinding(issue.id)}><Text>{issue.title}</Text></a><p><Text>{issue.summary}</Text></p></li>
+            {attention.slice(0, ATTENTION_LIMIT).map(({ issue, anchor, category }) => (
+              <li key={issue.id} className={`is-${category}`}><Icon name={category} /><div><a href={`#${anchor}`} onClick={() => onFinding(issue.id)}><Text>{issue.title}</Text></a><p><Text>{issue.summary}</Text></p></div></li>
             ))}
           </ul>
-          {attention.length > ATTENTION_LIMIT && <p><a href="#quality">See all {count(attention.length)}</a></p>}
         </div>
       )}
 
@@ -71,11 +76,14 @@ export function Overview({ report, flagged, onYear, onFinding }: Props) {
             <dl className="story">
               {story.statements.map((s) => <div key={s.title}><dt>{s.title}</dt><dd><Text>{s.text}</Text> <Sources keys={s.evidence} /></dd></div>)}
             </dl>
+          </div>
+          <div>
+            {latest && <div className="sheet pad"><YearChart periods={periods} metric="revenue" flagged={flagged} height={200} onSelect={onYear} /><ChartKey flagged={flagged} gaps={gaps.length > 0} /></div>}
             {filings.length > 0 && <p className="not-said">The filings do not say what the business makes or sells, or why its figures changed. <a href="#unknowns">What else they cannot tell you</a></p>}
           </div>
-          {latest && <div className="panel"><YearChart periods={periods} metric="revenue" flagged={flagged} height={200} onSelect={onYear} /><ChartKey flagged={flagged} gaps={gaps.length > 0} /></div>}
         </div>
       )}
+      </div>
     </section>
   );
 }

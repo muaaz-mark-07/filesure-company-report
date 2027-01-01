@@ -2,7 +2,9 @@ import { Fragment, useMemo, useState } from "react";
 import { count, fyLabel, longDate } from "../domain/format";
 import type { Filing } from "../domain/types";
 import { FilingRecord } from "./FilingRecord";
+import { Icon } from "./Icon";
 import { STATUS_LABEL } from "./labels";
+import { Section } from "./Section";
 import { ShowMore } from "./ShowMore";
 
 type Sort = "newest" | "oldest" | "file";
@@ -34,13 +36,12 @@ export function Filings({ filings }: { filings: Filing[] }) {
   const filtered = Boolean(view.query || view.form || view.year);
 
   return (
-    <section id="filings" className="section" aria-labelledby="filings-title">
-      <h2 id="filings-title">Filings</h2>
-      <p className="lead">Every record in the file, including duplicates and replaced versions. Open one to compare what it says with how it was read.</p>
-      {!filings.length ? <p>The file lists no filings.</p> : (
-        <>
+    <Section id="filings" title="Filings" aside={filings.length ? [count(filings.length), filings.length === 1 ? "record" : "records"] : undefined}
+      lead="Every record in the file, including duplicates and replaced versions. Open one to compare what it says with how it was read.">
+      {!filings.length ? <p className="empty">The file lists no filings.</p> : (
+        <div className="sheet register-sheet">
           <form className="toolbar" role="search" onSubmit={(e) => e.preventDefault()}>
-            <label className="field grow">Search
+            <label className="field grow search"><span>Search</span><Icon name="search" size={18} />
               <input type="search" value={view.query} placeholder="Filing ID, name or lender" onChange={(e) => set({ query: e.target.value })} />
             </label>
             <label className="field">Filing type
@@ -59,7 +60,7 @@ export function Filings({ filings }: { filings: Filing[] }) {
             <ShowMore key={JSON.stringify(view)} items={shown} limit={50} noun="filings">
               {(page) => (
                 <table className="stack register">
-                  <thead><tr><th scope="col">Filing</th><th scope="col">Type</th><th scope="col">Filed</th><th scope="col">Financial year</th><th scope="col">How it was used</th><th scope="col"><span className="visually-hidden">Details</span></th></tr></thead>
+                  <thead><tr><th scope="col">Filing</th><th scope="col">Type</th><th scope="col" aria-sort={view.sort === "file" ? "none" : view.sort === "newest" ? "descending" : "ascending"}><button type="button" className="sort" onClick={() => set({ sort: view.sort === "newest" ? "oldest" : "newest" })}>Filed{view.sort !== "file" && <Icon name={view.sort === "newest" ? "descending" : "ascending"} size={16} />}</button><span className="sort-plain">Filed</span></th><th scope="col">Financial year</th><th scope="col">How it was used</th><th scope="col"><span className="visually-hidden">Details</span></th></tr></thead>
                   <tbody>
                     {page.map((f) => {
                       const isOpen = open === f.key;
@@ -70,7 +71,7 @@ export function Filings({ filings }: { filings: Filing[] }) {
                             <td data-label="Type">{f.form}</td>
                             <td data-label="Filed">{f.filed ? longDate(f.filed) : `${f.filedRaw} (unreadable)`}</td>
                             <td data-label="Financial year">{f.fy === null ? "None given" : fyLabel(f.fy)}</td>
-                            <td data-label="How it was used">{STATUS_LABEL[f.status]}</td>
+                            <td data-label="How it was used">{f.status === "used" ? STATUS_LABEL.used : <span className={`badge status-${f.status}`}>{STATUS_LABEL[f.status]}</span>}</td>
                             <td><button type="button" className="button small" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} details of ${f.id}, record ${f.position}`} onClick={() => setOpen(isOpen ? null : f.key)}>{isOpen ? "Hide" : "Details"}</button></td>
                           </tr>
                           {isOpen && <tr className="record-row"><td colSpan={6}><FilingRecord filing={f} /></td></tr>}
@@ -82,8 +83,8 @@ export function Filings({ filings }: { filings: Filing[] }) {
               )}
             </ShowMore>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </Section>
   );
 }

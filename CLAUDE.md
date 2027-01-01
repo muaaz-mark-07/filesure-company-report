@@ -17,8 +17,10 @@ Rules:
 - “Nothing found” may only be said when there was something to check.
 - Use neutral wording. No claims about fraud, compliance or the company’s health.
 - Every claim on the page needs the keys of the filings behind it.
-- To add a check, write a `Rule` in `src/domain/quality.ts`, add it to `rules`, give it a one-sentence `summary`, set its category and effect in `src/domain/ruleInfo.ts`, and test that it fires and that it stays quiet.
+- To add a check, write a `Rule` in `src/domain/quality.ts`, add it to `rules`, give it a one-sentence `summary`, set its kind, category and effect in `src/domain/ruleInfo.ts`, and test that it fires and that it stays quiet.
 - A finding’s category (what to do) and effect (what it does to the figures) are separate. Never show a severity as a verdict.
-- Check 320, 360, 375, 390, 768, 1024 and 1440px, and look at the screenshots in `test-results/shots`.
+- Check 320, 360, 375, 390, 768, 1024, 1280, 1440 and 1920px, and look at the screenshots in `test-results/shots`.
+- Colours come from the tokens in `src/styles.css`. Section colours identify a section, never a status. Keep `tests/contrast.test.ts` passing.
+- A new section uses `Section` in `src/components/Section.tsx`, so all six open the same way.
 - Never commit secrets or edited AI chats.
 - Before finishing: `npm run lint`, `npm test`, `npm run build`, `npm run test:e2e`, then `npm run test:speed` on its own.

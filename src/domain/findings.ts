@@ -21,13 +21,13 @@ const SEVERITY_ORDER = ["critical", "warning", "info"];
 export function presentFindings(issues: Issue[]): Finding[] {
   const taken = new Map<string, number>();
   return issues.map((issue): Finding => {
-    const { category, effect, note } = ruleInfo(issue.ruleId);
+    const { category, effect, note, kind } = ruleInfo(issue.ruleId);
     const slug = `finding-${issue.id.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     const n = (taken.get(slug) ?? 0) + 1;
     taken.set(slug, n);
     // A very large movement distorts any growth figure that includes it.
     const distorts = issue.ruleId === "large-revenue-change" && issue.status === "review_required";
-    return { issue, anchor: n === 1 ? slug : `${slug}--${n}`, category, effect: distorts ? "may_affect" : effect, note: distorts ? "Read growth that includes this year with care." : note };
+    return { issue, anchor: n === 1 ? slug : `${slug}--${n}`, category, kind, effect: distorts ? "may_affect" : effect, note: distorts ? "Read growth that includes this year with care." : note };
   }).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
     || EFFECT_ORDER.indexOf(a.effect) - EFFECT_ORDER.indexOf(b.effect)
     || SEVERITY_ORDER.indexOf(a.issue.severity) - SEVERITY_ORDER.indexOf(b.issue.severity));

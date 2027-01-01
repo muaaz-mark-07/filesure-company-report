@@ -7,9 +7,17 @@ const noOverflow = async (page: Page) => expect(await page.evaluate(() => {
   if (document.documentElement.scrollWidth <= width) return [];
   return [...document.querySelectorAll("main *, header *")].filter((e) => !e.closest(".chart-scroll, thead") && e.getBoundingClientRect().right > width + 0.5).slice(0, 8).map((e) => `${e.tagName}.${e.className}: ${Math.round(e.getBoundingClientRect().right)}`);
 })).toEqual([]);
+/** On a phone the sections sit behind one button. */
+const goTo = async (page: Page, name: string) => {
+  const nav = page.getByRole("navigation");
+  await nav.waitFor(); // isVisible does not wait for the page
+  const menu = nav.getByRole("button");
+  if (await menu.isVisible()) await menu.click();
+  await nav.getByRole("link", { name }).click();
+};
 const serve = (page: Page, body: string) => page.route("**/filings.json", (route) => route.fulfill({ body, contentType: "application/json" }));
 
-for (const width of [320, 360, 375, 390, 768, 1024, 1440]) {
+for (const width of [320, 360, 375, 390, 768, 1024, 1280, 1440, 1920]) {
   test(`fits and is accessible at ${width}px`, async ({ page }) => {
     const errors: string[] = [];
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -20,12 +28,29 @@ for (const width of [320, 360, 375, 390, 768, 1024, 1440]) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tarangini Packaging Private Limited");
     await noOverflow(page);
     // The menu fits, and its links are big enough to press.
-    const menu = await page.getByRole("navigation").evaluate((nav) => ({ clipped: nav.scrollWidth - nav.clientWidth, short: [...nav.querySelectorAll("a")].filter((a) => a.offsetParent && a.getBoundingClientRect().height < 44).length }));
+    const button = page.getByRole("navigation").getByRole("button");
+    expect(await button.isVisible()).toBe(width < 720);
+    if (width < 720) await button.click();
+    await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(6);
+    const menu = await page.getByRole("navigation").evaluate((nav) => ({ clipped: nav.scrollWidth - nav.clientWidth, short: [...nav.querySelectorAll<HTMLElement>("a, button")].filter((a) => a.offsetParent && a.getBoundingClientRect().height < 44).length }));
     expect(menu).toEqual({ clipped: 0, short: 0 });
+    await page.screenshot({ path: `test-results/shots/${test.info().project.name}-${width}-menu.png` });
+    if (width < 720) await page.keyboard.press("Escape");
     // No chart is cut off. Firefox rounds fractional widths, which can read as one pixel.
     const cut = await page.locator(".chart-scroll").evaluateAll((all) => all.map((c) => c.scrollWidth - c.clientWidth));
     expect(cut).toHaveLength(4);
     expect(Math.max(...cut)).toBeLessThanOrEqual(1);
+    // In the timeline, a date never runs under the symbol or the link beside it.
+    const touching = await page.locator(".event").evaluateAll((events) => events.filter((event) => {
+      const range = document.createRange();
+      range.selectNodeContents(event.querySelector(".event-date")!);
+      const date = range.getBoundingClientRect();
+      return [".event-node", ".event-open"].some((part) => {
+        const box = event.querySelector(part)!.getBoundingClientRect();
+        return date.left < box.right && box.left < date.right && date.top < box.bottom && box.top < date.bottom;
+      });
+    }).length);
+    expect(touching).toBe(0);
     // No text is smaller than 13px.
     const tiny = await page.evaluate(() => [...document.querySelectorAll("main *, header *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.className));
     expect(tiny).toEqual([]);
@@ -52,7 +77,7 @@ test("journey 1: a business owner gets the picture from the overview", async ({ 
   await expect(overview.getByText("₹11.25 crore").first()).toBeInViewport();
   // At 200 words a minute, what an owner reads first takes about a minute.
   const words = async (selector: string) => (await overview.locator(selector).allInnerTexts()).join(" ").split(/\s+/).length;
-  expect(await words("h1, .identity, .headline, .key-grid, .attention")).toBeLessThan(200);
+  expect(await words("h1, .identity, .headline, .latest, .facts, .attention h2, .attention ul")).toBeLessThan(200);
   expect(await words(".story, .not-said")).toBeLessThan(150);
   await expect(overview).toContainText("do not say what the business makes or sells");
   await overview.getByRole("link", { name: "Check the FY 2023–24 revenue unit" }).click();
@@ -252,17 +277,18 @@ test("journey 5: the main tasks work on a phone", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" }); // a script presses faster than the smooth scroll ends
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
-  await page.getByRole("navigation").getByRole("link", { name: "Filings" }).click();
+  await goTo(page, "Filings");
   await expect(page.getByRole("heading", { name: "Filings", exact: true })).toBeInViewport();
   await page.getByLabel("Search").fill("S1204");
   await page.getByRole("button", { name: "Show details of S1204" }).click();
   await expect(page.locator("#filings .record")).toContainText("6.38 crores");
+  await expect(page.locator("#filings .readings td").last()).toHaveCSS("text-align", "left");
   await noOverflow(page);
-  await page.getByRole("navigation").getByRole("link", { name: "Financials" }).click();
+  await goTo(page, "Financials");
   await page.locator("#financials").getByRole("combobox", { name: "Financial year" }).selectOption("2023");
   await expect(page.locator("#year")).toContainText("8.91 lakhs");
   // Finding, explanation, filing, and back to the same place.
-  await page.getByRole("navigation").getByRole("link", { name: "Data quality" }).click();
+  await goTo(page, "Data quality");
   await expect(page.locator("#quality-title")).toBeInViewport();
   const finding = page.locator("#finding-missing-2020");
   await finding.getByRole("button", { name: "View explanation" }).click();
@@ -441,7 +467,7 @@ test("coverage, hypothetical figures and the method are easy to find", async ({ 
   await expect(page.locator("#method-title")).toBeInViewport();
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.getByRole("navigation").getByRole("link", { name: "Method" }).click();
+    await goTo(page, "Method");
     await expect(page.locator("#method-title")).toBeInViewport();
   }
 });
@@ -456,4 +482,69 @@ test("headline figures and findings lead to their filings", async ({ page }) => 
   await expect(page.locator("#overview").getByRole("button", { name: /FY 2022–23.*Source S1204/ })).toBeVisible();
   for (const statement of await page.locator(".story > div").all()) await expect(statement.locator(".source").first()).toBeVisible();
   for (const finding of await page.locator(".finding").all()) expect(await finding.locator(".source").count()).toBeGreaterThan(0);
+});
+
+test("the phone menu names the section in view, closes with Escape and after a choice", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/");
+  const nav = page.getByRole("navigation");
+  const button = nav.getByRole("button");
+  await expect(button).toContainText("Overview");
+  await expect(nav.getByRole("link")).toHaveCount(0);
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(nav.getByRole("link")).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await goTo(page, "Timeline");
+  await expect(page.locator("#timeline-title")).toBeInViewport();
+  await expect(nav.getByRole("link")).toHaveCount(0);
+  await expect(button).toContainText("Timeline");
+});
+
+test("years can be stepped through without losing the keyboard’s place", async ({ page }) => {
+  await page.goto("/");
+  const panel = page.locator("#year");
+  await expect(panel.getByRole("button", { name: "Next year" })).toBeDisabled();
+  const back = panel.getByRole("button", { name: "Previous year" });
+  await back.focus();
+  for (const year of ["FY 2023–24", "FY 2022–23"]) {
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#year-title")).toHaveText(year);
+    await expect(back).toBeFocused();
+  }
+  await expect(page.locator("#financials .chart-years .selected")).toHaveText(["2022–23", "2022–23", "2022–23"]);
+});
+
+test("the filing date heading sorts and says which way", async ({ page }) => {
+  await page.goto("/");
+  const heading = page.locator("#filings").getByRole("columnheader", { name: "Filed" });
+  await expect(heading).toHaveAttribute("aria-sort", "descending");
+  await heading.getByRole("button").click();
+  await expect(heading).toHaveAttribute("aria-sort", "ascending");
+  await expect(page.locator("#filings tbody th").first()).toHaveText("S1001");
+  await expect(page.locator("#filings").getByLabel("Sort by filing date")).toHaveValue("oldest");
+});
+
+test("each finding says what sort of thing it is", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".finding-kind")).toHaveText(["Possible error", "Dates to check", "Missing", "Missing", "Revised filing", "Duplicate", "Units converted", "Unusual movement", "Unusual movement", "Likely short year", "Unusual movement", "Notable change"]);
+});
+
+test("every section has its own colour, and a measure keeps one colour everywhere", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".section-mark")).toHaveCount(5);
+  const look = await page.evaluate(() => {
+    const colour = (e: Element) => getComputedStyle(e).backgroundColor;
+    return {
+      heads: [document.querySelector(".cover")!, ...document.querySelectorAll(".section-head")].map(colour),
+      revenue: [...new Set([...document.querySelectorAll(".chart.revenue .bar")].map(colour))],
+      profit: [...new Set([...document.querySelectorAll(".chart.profit .bar:not(.loss)")].map(colour))],
+    };
+  });
+  expect(new Set(look.heads).size).toBe(6);
+  expect(look.revenue).toHaveLength(1);
+  expect(look.profit).toHaveLength(1);
+  expect(look.revenue).not.toEqual(look.profit);
 });

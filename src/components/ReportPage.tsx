@@ -5,12 +5,13 @@ import { DataQuality } from "./DataQuality";
 import { EvidenceProvider } from "./Evidence";
 import { Filings } from "./Filings";
 import { Financials } from "./Financials";
+import { Header } from "./Header";
 import { Method } from "./Method";
 import { Overview } from "./Overview";
+import { SECTIONS } from "./Section";
 import { Timeline } from "./Timeline";
 import { useCurrentSection } from "./useCurrentSection";
 
-const SECTIONS = [["overview", "Overview"], ["financials", "Financials"], ["timeline", "Timeline"], ["quality", "Data quality"], ["filings", "Filings"], ["method", "Method"]] as const;
 const SECTION_IDS = SECTIONS.map(([id]) => id);
 
 export function ReportPage({ report }: { report: Report }) {
@@ -44,13 +45,8 @@ export function ReportPage({ report }: { report: Report }) {
   return (
     <EvidenceProvider filings={report.filings}>
       <a className="skip" href="#overview">Skip to the overview</a>
-      <header className="top">
-        <div className="wrap">
-          <a className="brand" href="#overview">FileSure <span>company story</span></a>
-          <nav aria-label="Sections">{SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={current === id ? "true" : undefined}>{label}</a>)}</nav>
-        </div>
-      </header>
-      <main className="wrap">
+      <Header company={report.company} sample={Boolean(report.note)} current={current} />
+      <main>
         <Overview report={report} flagged={flagged} onYear={followToYear} onFinding={showFinding} />
         <Financials report={report} flagged={flagged} year={year} onYear={setYear} onFinding={showFinding} />
         <Timeline report={report} />

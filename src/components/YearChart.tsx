@@ -2,6 +2,7 @@ import { useId, useState, type CSSProperties } from "react";
 import { fyLabel, fyShort, inr, percent } from "../domain/format";
 import { describeBasis, describeChange, profitPhrase } from "../domain/story";
 import type { Period } from "../domain/types";
+import { Text } from "./Text";
 import { useEvidence } from "./evidenceContext";
 
 export type Metric = "revenue" | "profit" | "margin";
@@ -43,7 +44,7 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
   };
 
   return (
-    <figure className="chart" aria-labelledby={titleId} style={{ "--years": periods.length } as CSSProperties}>
+    <figure className={`chart ${metric}`} aria-labelledby={titleId} style={{ "--years": periods.length } as CSSProperties}>
       <figcaption id={titleId}>{TITLES[metric]} by financial year</figcaption>
       <div className="chart-scroll" tabIndex={periods.length > 12 ? 0 : undefined}>
         <div className="chart-plot" style={{ height }}>
@@ -67,11 +68,12 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
                   {value !== null && <span className={value < 0 ? "bar loss" : "bar"} style={{ bottom: `${Math.min(y(value), zero)}%`, height: `max(2px, ${Math.abs(y(value) - zero)}%)` }} />}
                   {value !== null && p.fy === lastWithValue && <span className="bar-label end" style={{ bottom: `${top}%` }}>{format(value)}</span>}
                   {value !== null && review && p.fy !== lastWithValue && metric === "revenue" && <span className="bar-label narrow" style={{ bottom: `${top}%` }}>{format(value)}</span>}
+                  {value === null && <span className="gap-label" aria-hidden="true">No figure</span>}
                   {active === p.fy && (
                     <span className={`tip ${i < periods.length / 3 ? "from-left" : i >= (periods.length * 2) / 3 ? "from-right" : ""}`} aria-hidden="true">
                       <strong>{describe(p)}</strong>
                       <span>{fyLabel(p.fy)}</span>
-                      {change && <span>{upper(describeChange(change))}</span>}
+                      {change && <span><Text>{upper(describeChange(change))}</Text></span>}
                       {change && <span>{describeBasis(change, periods, flagged).label}{describeBasis(change, periods, flagged).review.length > 0 && ", with a year that needs verification"}</span>}
                       {p.chosen && <span>Source: {byKey.get(p.chosen)?.id}</span>}
                       {review && <span>Needs verification</span>}
