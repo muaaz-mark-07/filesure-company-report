@@ -38,8 +38,9 @@ function FilingDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const records = filings.filter((f) => f.id === id);
   const related = [...new Set(records.flatMap((f) => f.related))].filter((key) => !records.some((f) => f.key === key));
   return (
+    // "close" arrives late: when one filing leads to another, the dialog is already open again.
     // A click on the dialog element itself, not its content, is a click on the backdrop.
-    <dialog ref={ref} className="dialog" aria-labelledby="dialog-title" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <dialog ref={ref} className="dialog" aria-labelledby="dialog-title" onClose={(e) => { if (!e.currentTarget.open) onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dialog-body">
         <header>
           <h2 id="dialog-title">{records[0]?.form} <span className="dialog-id">{id}</span></h2>
