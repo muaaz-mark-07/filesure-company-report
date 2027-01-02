@@ -4,6 +4,10 @@ Turns a company's filings into a report you can follow in about a minute, with e
 
 **Live page:** https://muaaz-mark-07.github.io/filesure-company-report/
 
+**Code:** https://github.com/muaaz-mark-07/filesure-company-report
+
+**AI chats:** [ai-chats](ai-chats/), as Markdown files with share links
+
 This is an internship assignment, not an official FileSure product.
 
 ## What is on the page
