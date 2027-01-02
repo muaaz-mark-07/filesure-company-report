@@ -23,9 +23,9 @@ function ticksFor(values: number[], target: number): number[] {
   return ticks;
 }
 
-interface Props { periods: Period[]; metric: Metric; flagged: number[]; height: number; selected?: number; onSelect: (fy: number) => void }
+interface Props { periods: Period[]; metric: Metric; flagged: number[]; height: number; selected?: number; /** Hides the caption when a control beside the chart already names the measure. */ named?: boolean; onSelect: (fy: number) => void }
 
-export function YearChart({ periods, metric, flagged, height, selected, onSelect }: Props) {
+export function YearChart({ periods, metric, flagged, height, selected, named, onSelect }: Props) {
   const [active, setActive] = useState<number | null>(null);
   const titleId = useId();
   const { byKey } = useEvidence();
@@ -35,7 +35,10 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
   const span = ticks.at(-1)! - low;
   const y = (value: number) => ((value - low) / span) * 100;
   const zero = y(0);
-  const lastWithValue = periods.findLast((p) => valueOf(p, metric) !== null)?.fy;
+  const labelled = selected ?? periods.findLast((p) => valueOf(p, metric) !== null)?.fy;
+
+  /** Which way a label opens, so it stays inside the chart. */
+  const side = (i: number) => (i < periods.length / 3 ? "from-left" : i >= (periods.length * 2) / 3 ? "from-right" : "");
 
   const describe = (p: Period) => {
     const value = valueOf(p, metric);
@@ -45,7 +48,7 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
 
   return (
     <figure className={`chart ${metric}`} aria-labelledby={titleId} style={{ "--years": periods.length } as CSSProperties}>
-      <figcaption id={titleId}>{TITLES[metric]} by financial year</figcaption>
+      <figcaption id={titleId} className={named ? "visually-hidden" : undefined}>{TITLES[metric]} by financial year</figcaption>
       <div className="chart-scroll" tabIndex={periods.length > 12 ? 0 : undefined}>
         <div className="chart-plot" style={{ height }}>
           <div className="chart-grid" aria-hidden="true">
@@ -62,15 +65,15 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
                   key={p.fy} type="button" aria-pressed={selected === undefined ? undefined : selected === p.fy}
                   aria-label={`${fyLabel(p.fy)}: ${describe(p)}${review ? ". Needs verification" : ""}${p.chosen ? `. Source ${byKey.get(p.chosen)?.id}` : ""}. Show this year`}
                   className={`column${value === null ? " gap" : ""}${review ? " review" : ""}`}
-                  onMouseEnter={() => setActive(p.fy)} onFocus={() => setActive(p.fy)} onBlur={() => setActive(null)}
+                  // A finger gets the details under the chart instead of a note on top of it.
+                  onPointerEnter={(e) => { if (e.pointerType === "mouse") setActive(p.fy); }} onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setActive(p.fy); }} onBlur={() => setActive(null)}
                   onKeyDown={(e) => { if (e.key === "Escape") setActive(null); }} onClick={() => onSelect(p.fy)}
                 >
                   {value !== null && <span className={value < 0 ? "bar loss" : "bar"} style={{ bottom: `${Math.min(y(value), zero)}%`, height: `max(2px, ${Math.abs(y(value) - zero)}%)` }} />}
-                  {value !== null && p.fy === lastWithValue && <span className="bar-label end" style={{ bottom: `${top}%` }}>{format(value)}</span>}
-                  {value !== null && review && p.fy !== lastWithValue && metric === "revenue" && <span className="bar-label narrow" style={{ bottom: `${top}%` }}>{format(value)}</span>}
+                  {value !== null && p.fy === labelled && <span className={`bar-label ${side(i)}`} style={{ bottom: `${top}%` }}>{format(value)}</span>}
                   {value === null && <span className="gap-label" aria-hidden="true">No figure</span>}
                   {active === p.fy && (
-                    <span className={`tip ${i < periods.length / 3 ? "from-left" : i >= (periods.length * 2) / 3 ? "from-right" : ""}`} aria-hidden="true">
+                    <span className={`tip ${side(i)}`} aria-hidden="true">
                       <strong>{describe(p)}</strong>
                       <span>{fyLabel(p.fy)}</span>
                       {change && <span><Text>{upper(describeChange(change))}</Text></span>}
@@ -85,7 +88,7 @@ export function YearChart({ periods, metric, flagged, height, selected, onSelect
           </div>
         </div>
         <div className="chart-years" aria-hidden="true">
-          {periods.map((p) => <span key={p.fy} className={selected === p.fy ? "selected" : undefined}><span className="century">{String(p.fy).slice(0, 2)}</span>{fyShort(p.fy).slice(2)}</span>)}
+          {periods.map((p) => <span key={p.fy} className={selected === p.fy ? "selected" : undefined}><span className="century">{String(p.fy).slice(0, 2)}</span>{fyShort(p.fy).slice(2, 5)}<wbr />{fyShort(p.fy).slice(5)}</span>)}
         </div>
       </div>
     </figure>

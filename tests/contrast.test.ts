@@ -17,25 +17,18 @@ const contrast = (a: string, b: string) => {
 const atLeast = (limit: number, front: string, back: string) => expect(contrast(front, back), `${front} on ${back}`).toBeGreaterThanOrEqual(limit);
 
 describe("colours meet WCAG AA", () => {
-  test("text on every foundation surface", () => {
-    for (const back of [t.page!, t.surface!, t["surface-2"]!]) for (const front of [t.ink!, t.muted!, t.navy!, t.cobalt!]) atLeast(4.5, front, back);
-    for (const back of [t.navy!, t["navy-deep"]!]) atLeast(4.5, t["on-navy"]!, back);
-  });
-  test("each section’s text, links and mark", () => {
-    for (const name of ["overview", "financials", "timeline", "quality", "filings", "method"]) {
-      const s = tokens(block(`.${name}`));
-      for (const front of [s["sec-ink"]!, t.ink!, t.navy!, t.cobalt!, t.muted!]) atLeast(4.5, front, s["sec-tint"]!);
-      atLeast(4.5, s["sec-ink"]!, t.surface!);
-      atLeast(4.5, t.surface!, s.sec!);
-    }
+  test("text on every surface it is used on", () => {
+    for (const back of [t.page!, t["surface-2"]!, t["brand-wash"]!, t["neutral-wash"]!]) for (const front of [t.navy!, t.ink!, t.muted!, t["brand-ink"]!]) atLeast(4.5, front, back);
+    atLeast(4.5, t.page!, t["brand-ink"]!); // white on a pressed button
   });
   test("statuses on their own background and on white", () => {
-    for (const name of ["review", "danger", "info", "done", "neutral"]) { atLeast(4.5, t[name]!, t[`${name}-wash`]!); atLeast(4.5, t[name]!, t.surface!); }
+    for (const name of ["review", "danger"]) { atLeast(4.5, t[name]!, t[`${name}-wash`]!); atLeast(4.5, t[name]!, t.page!); }
   });
   test("control outlines, chart bars and markers", () => {
-    for (const name of ["control", "source-line", "review-line", "revenue", "profit", "loss"]) atLeast(3, t[name]!, t.surface!);
-    atLeast(3, t.control!, t.page!);
-    atLeast(3, t.sky!, t["navy-deep"]!);
-    for (const bar of [t.revenue!, t.profit!, t.loss!]) for (const back of [t["review-wash"]!, tokens(block(".financials"))["sec-tint"]!]) atLeast(3, bar, back);
+    for (const name of ["control", "brand", "review-mark"]) atLeast(3, t[name]!, t.page!);
+    for (const bar of [t.brand!, t["brand-ink"]!, t.danger!]) for (const back of [t["review-wash"]!, t["brand-wash"]!]) atLeast(3, bar, back);
+  });
+  test("the brand colours are the ones on filesure.in", () => {
+    expect([t.brand, t["brand-ink"], t["brand-wash"], t.navy, t.line]).toEqual(["#a860b9", "#864d94", "#f6eff8", "#192839", "#e5e7eb"]);
   });
 });

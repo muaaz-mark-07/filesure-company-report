@@ -1,4 +1,3 @@
-import type { IconName } from "./Icon";
 import type { CoverageRow, FilingStatus, TimelineEvent } from "../domain/types";
 
 export const STATUS_LABEL: Record<FilingStatus, string> = {
@@ -14,5 +13,3 @@ export const CATEGORY: Record<TimelineEvent["kind"], string> = {
   incorporation: "Company", accounts: "Accounts", annual_return: "Annual returns", share_allotment: "Shares",
   loan_registered: "Loans", loan_repaid: "Loans", director_joined: "Directors", director_left: "Directors", unknown: "Other",
 };
-
-export const CATEGORY_ICON: Record<string, IconName> = { Company: "company", Accounts: "accounts", "Annual returns": "returns", Shares: "shares", Loans: "loans", Directors: "directors", Other: "other" };

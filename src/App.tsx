@@ -37,11 +37,11 @@ export function App() {
     if (result?.ok) document.title = `${result.report.company}: company story`;
   }, [result]);
 
-  if (!result) return <><div className="top bare"><div className="wrap top-name"><Brand /></div></div><main className="state" aria-busy="true"><p role="status">Reading the filings…</p></main></>;
+  if (!result) return <><div className="top"><div className="wrap top-row"><Brand /></div></div><main className="state" aria-busy="true"><p role="status">Reading the filings…</p></main></>;
   if (!result.ok) {
     return (
       <>
-        <div className="top bare"><div className="wrap top-name"><Brand /></div></div>
+        <div className="top"><div className="wrap top-row"><Brand /></div></div>
         <main className="state error" role="alert">
           <h1><Icon name="verify" size={24} />{result.title}</h1>
           <p>{result.detail}</p>

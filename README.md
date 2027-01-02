@@ -9,11 +9,13 @@ This is an internship assignment, not an official FileSure product.
 ## What is on the page
 
 - **Overview:** what was filed, the latest figures, a short story, and what to review first
-- **Financials:** revenue, profit and margin by year. Select a year to see the filed and converted amounts, its revision history, and a comparison with any earlier year
+- **Financials:** one chart with a choice of revenue, profit or loss, or margin. Select a year to see the filed and converted amounts, its revision history, and a comparison with any earlier year
 - **Timeline:** events by filing date, filtered by category, each opening its source
 - **Data quality:** 12 observations in four groups: needs verification, missing information, handled, and context. Each says what happened, what it does to the figures and where it comes from, before you open it
 - **Filings:** all 19 records, with search, filters and sorting
-- **Method:** the rules behind the figures
+- **Methodology:** the rules behind the figures
+
+It is designed for a phone first. The six sections are always one press away in a row that slides, and the same page adds room on a computer. The colours and logo come from [filesure.in](https://www.filesure.in/), as recorded in [DESIGN.md](DESIGN.md).
 
 ## Run it
 
@@ -51,7 +53,7 @@ filings.json → ingest → resolve → analytics → quality → story → page
 | `story.ts` | Sentences and timeline, from templates. No AI runs in the app |
 | `report.ts` | Joins the steps: text in, whole report out |
 
-There is no backend: one static file does not need one. Charts are plain HTML bars, because three nine-bar charts do not justify a chart library.
+There is no backend: one static file does not need one. Charts are plain HTML bars, because nine bars do not justify a chart library.
 
 ## Decisions worth knowing
 
@@ -62,7 +64,7 @@ There is no backend: one static file does not need one. Charts are plain HTML ba
 - **The timeline never invents a date.** A year without accounts appears under coverage, not as an event.
 - **No news is not good news.** An empty or unusable file gets its own message, never “no problems found”.
 
-More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/audit.md), [data audit](docs/data-audit.md), [design](DESIGN.md) ([computer](docs/screenshots/redesign-1440-full.jpg), [phone](docs/screenshots/redesign-375-full.jpg)), [AI skills used](docs/skill-usage.md), [AI chats](ai-chats/).
+More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/audit.md), [data audit](docs/data-audit.md), [mobile-first audit](docs/mobile-first-ux-audit.md), [design](DESIGN.md) ([before and after on a phone](docs/screenshots/mobile-first-compare-360.jpg), [on a computer](docs/screenshots/mobile-first-compare-1440.jpg)), [AI skills used](docs/skill-usage.md), [AI chats](ai-chats/).
 
 ## Known limits
 
@@ -74,4 +76,4 @@ More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/au
 - Tested in Edge, Chromium, Firefox and WebKit (Safari’s engine). Not tested in Safari itself, on a physical phone or with a screen reader.
 
 ## Usability
-[docs/usability-audit.md](docs/usability-audit.md) records what was confusing, what changed and what remains. It is an expert review with simulated users, not research with real people. To collect real feedback, use [docs/usability-test-script.md](docs/usability-test-script.md).
+[docs/usability-audit.md](docs/usability-audit.md) and [docs/mobile-first-ux-audit.md](docs/mobile-first-ux-audit.md) record what was confusing, what changed and what remains. They are expert reviews with simulated users, not research with real people. To collect real feedback, use [docs/usability-test-script.md](docs/usability-test-script.md).

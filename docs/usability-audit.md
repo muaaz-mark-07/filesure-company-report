@@ -1,5 +1,7 @@
 # Usability audit
 
+> An earlier review. The layout it describes was replaced by the mobile-first version: see [mobile-first-ux-audit.md](mobile-first-ux-audit.md).
+
 **What this is.** An expert heuristic review with simulated persona walkthroughs, done on the live page on 1 January 2027 with a scripted browser at 1440px and 375px. **No real people took part.** There are no participant quotes, ratings or completion times here. Real feedback goes in the last section, collected with [usability-test-script.md](usability-test-script.md).
 
 **Measured before the redesign**

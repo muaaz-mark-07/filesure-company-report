@@ -1,108 +1,91 @@
 # Design
 
 ## Intent
-A company’s filings, presented as a professional report. A first-time visitor sees how the page is built, an owner gets the story in about a minute, and any figure can be traced to its filing.
+A company’s filings, presented as a short report that belongs to FileSure. It is designed for a phone first. A wider screen adds room, not extra decoration.
 
-**For:** a business owner who wants the story, a chartered accountant who questions the numbers, a lawyer who follows events to their source, and anyone reading on a phone.
+**For:** a business owner who wants the story, a chartered accountant who questions the numbers, a lawyer who follows events to their source, and anyone reading with one thumb.
 
-**Character:** structured, calm and trustworthy. One strong frame, six recognisable chapters, quiet content. The memorable part is the chapter opening: a tinted band with a solid symbol, a title and, on wide screens, one count.
+**Character:** white, quiet and exact. One purple, thin rules, plain text. The data is the decoration.
 
-**Avoid:** gradients, glass, decorative movement, large shadows, cards inside cards, coloured stripes down the side of cards, all-capital labels, and any score or rating.
+**Avoid:** section colours, tinted bands, icons beside headings, cards inside cards, gradients, shadows on content, all-capital labels, and any score or rating.
 
 Every value below is a token at the top of `src/styles.css`. Do not write colours into components.
 
-## Foundation colours
+## What comes from FileSure
+Read from the public stylesheet and logo on [filesure.in](https://www.filesure.in/) on 2 January 2027.
 
-| Token | Value | Use |
+| Taken from the site | Value |
+|---|---|
+| Wordmark, resized only | `public/brand/filesure-logo.png` |
+| Brand purple, the exact colour of the logo | `#A860B9` |
+| Darker purple | `#864D94` |
+| Pale purples | `#E4CEE9`, `#F6EFF8` |
+| Headings, body, supporting text | `#192839`, `#323232`, `#545454` |
+| Rules and pale grey areas | `#E5E7EB`, `#FAFAFA`, `#F2F2F2` |
+| Amber text and its tint | `#864606`, `#FFF6ED` |
+| Patterns | A row of section tabs, label-and-value rows with thin rules, sources shown in purple |
+
+**Where the report differs, and why**
+- White on `#A860B9` is 4.2:1, below the 4.5:1 needed for text. So text and filled buttons use `#864D94` (6:1), and the logo purple is for bars and markers.
+- The site outlines inputs at about 1.5:1. Ours are `#7D828C`, which reaches 3:1.
+- The site uses Geist. The report keeps Inter, the closest face it already had.
+- The logo belongs to FileSure. The footer says this is not an official product.
+
+## Colour and meaning
+| Meaning | Colour | Used for |
 |---|---|---|
-| `--navy`, `--navy-deep` | `#142B49`, `#0F2139` | Header, menu row, headings, key figures |
-| `--cobalt`, `--cobalt-dark` | `#2859C5`, `#1F479F` | Links, buttons, sources |
-| `--page`, `--surface`, `--surface-2` | `#F5F7FB`, `#FFFFFF`, `#EEF2F7` | Canvas, sheets, supporting areas |
-| `--ink`, `--muted` | `#26364D`, `#526176` | Body, supporting text |
-| `--line` | `#D9E1EC` | Decorative rules only. It is too faint to mark a control |
-| `--control`, `--source-line` | `#6B7A90`, `#6F8DCA` | Outlines of inputs, buttons and sources (3:1) |
-| `--sky`, `--on-navy` | `#8FB2F5`, `#C9D6E8` | Active marker and text on navy |
+| Something to press, or chosen | Purple | Links, sources, the current section, the selected year |
+| Needs verification | Amber | Only that. Never a whole section |
+| Loss, or a real error | Red | Bars below zero, a page that cannot load. Never a finding |
+| Missing or unavailable | Grey, hatched in charts | A year without accounts |
 
-## Section identities
-Set by the section’s class as `--sec` (marks), `--sec-ink` (accent text), `--sec-tint` (background) and `--sec-line`.
-
-| Section | Accent | Tint | Accent text |
-|---|---|---|---|
-| Overview | `#2859C5` | `#EDF3FC` | same |
-| Financials | `#087F72` | `#EAF6F4` | `#066358`, because the accent is 4.43:1 on its tint |
-| Timeline | `#6552A3` | `#F2EFFB` | `#594694` |
-| Data quality | `#955500` | `#FFF6E9` | `#854C00` |
-| Filings | `#475569` | `#E9EEF5`, a step darker than `#F1F4F8`, which disappeared into the page | same |
-| Methodology | `#475569` | `#F4F5F7` | same |
-
-The accent marks the band, the symbol, the selected filter and the selected year. Body text and ordinary figures stay in ink and navy.
-
-## Meaning
-Separate from section colours, and always with words.
-
-| Meaning | Text | Background | Used for |
-|---|---|---|---|
-| Review | `#955500` | `#FFF6E9` | Needs verification, may affect interpretation |
-| Neutral | `#475569` | `#EEF2F7` | Missing, unavailable, no effect |
-| Information | `#2859C5` | `#EDF3FC` | Context, revisions |
-| Handled | `#2F6B3F` | `#EDF6EF` | Something this report dealt with. Never good performance |
-| Error | `#B3261E` | `#FDF0EF` | Losses and load failures. Never a finding |
+Every meaning is also written in words. Findings that were handled use plain grey, because green could look like approval of the company.
 
 ## Type
 Inter, self-hosted, with tabular figures where numbers line up.
 
-| Role | Desktop | Phone |
+| Role | Phone | Desktop |
 |---|---|---|
-| Company name | 36 | 28 |
-| Section title | 28 | 24 |
-| Key figures | 30 | 23 |
-| Headline | 24 | 18 |
-| Subsection | 20 | 19 |
-| Component title | 17 to 18 | same |
-| Body | 15 to 16 | same |
-| Labels | 13 to 14, never smaller | same |
+| Company name | 24 | 34 |
+| Section title | 22 | 26 |
+| Headline | 18 | 20 |
+| Key figures | 20 | 26 |
+| Subsection | 18 | 18 |
+| Body | 16 | 16 |
+| Supporting text | 14 | 14 |
+| Smallest, tables and labels | 13 | 13 |
 
-Lines stop near 68 characters. Amounts and financial years never break.
+Amounts and financial years never break across lines.
 
 ## Space and shape
-Steps of 4: `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s6` 24, `--s8` 32, `--s12` 48, `--s16` 64. Small gaps group, large gaps separate. Corners are 8 on sheets, 6 on controls and 4 on tags.
-
-## Layout
-- Content is 1,160px wide. Bands run the full width of the window.
-- A **sheet** (white, thin border) holds data that belongs together. Never put a sheet in a sheet. Use a rule or a `--surface-2` area.
-- The overview is a cover: name, headline, then one sheet that overlaps the band with latest figures, coverage and two ways in.
-- Order on screen matches order in the page, so reading and keyboard order agree.
+Steps of 4: `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s10` 40, `--s16` 64. Thin rules separate things, and boxes are for controls. Corners are 6px. Content is at most 1,120px wide.
 
 ## Navigation
-- The name row scrolls away. The section menu stays in view.
-- From 720px: a row of six links. The active one has a 3px `--sky` marker.
-- Below 720px: one button names the section in view and opens all six. It closes on a choice, Escape or a press outside.
+- **Phone:** the logo row scrolls away. One 48px row of six sections stays. It slides sideways, fades where more follows, and brings the current section into view.
+- **From 1,000px:** the logo, sections and company name share one row.
+- The same six links everywhere. No menu button and no second menu.
+- The marker changes when a section crosses 30% of the screen, with 16px of slack so it does not flicker. A chosen section stays marked until the page reaches it or the reader scrolls.
 
 ## Components
-- **Button:** outlined, 44px. Solid cobalt only when it is the one thing to do. Small buttons are 36px with a mouse and 44px with a finger.
-- **Source:** an outlined filing ID that opens the record. It looks the same everywhere.
-- **Badge:** filled, no outline unless it asks for review. It states something and is never pressed.
-- **Finding, closed:** what sort of thing it is, title, one sentence, effect on the figures, years, sources, and “View explanation”. **Open:** What we found, Why it matters, What FileSure did, Effect on this report, What to check next.
-- **Kind, category and effect** are three different answers: what it is, what to do, and what it does to the figures. Only the group that needs verification has an amber outline.
-- **Quality counts are the filters,** so each number appears once.
-- **Tables:** shaded heading, one rule between rows, no boxes around cells. The yearly table separates converted, calculated and source columns.
-- **Register:** ordinary rows say “Used”. Only exceptions get a badge.
-- **Disclosure:** a word and a turning arrow. Never an arrow alone.
+- **Source:** a filing ID on pale purple. It looks the same everywhere and opens the record.
+- **Row that slides:** `Strip`, used for sections and filters. It keeps the chosen item in view.
+- **Chart:** one chart and a choice of Revenue, Profit or loss, or Margin. The selected year has an outline, a label with its amount and a solid year.
+- **Year panel:** the year is a menu, with previous and next. It shows the amount filed beside the amount converted.
+- **Year table:** a real table at every width. On a phone it has five short columns, and each year opens its details. From 720px it adds the amounts as filed and the sources.
+- **Finding, closed:** kind, title, one sentence, effect, years, sources. **Open:** What we found, Why it matters, What FileSure did, Effect on this report, What to check next. Several can be open. The title is the button.
+- **Filing:** the whole row opens the record. It is a dialog on a computer and a sheet from the bottom edge on a phone.
+- **Filters:** behind one button on a phone, which says how many are in use.
 - **Empty:** dashed outline and what to do next. **Error:** what happened and “Try again”.
 
 ## Charts
-- Revenue is teal, profit is cobalt and a loss is red below the zero line, in every chart.
-- Margin uses the profit colour as an outlined, paler bar, because it is calculated and not filed.
-- One measure per chart, always from zero.
-- A missing year is hatched and says “No figure”. A year to verify is amber and outlined.
-- The selected year has an outline, a tint and a solid label in every chart, and the same tint heads its details.
-- Every column is a button with a full text label, and the table holds the same figures.
+Purple is a filed amount, a paler outlined bar is calculated, and red is below zero. Always from zero, one measure at a time. A missing year is hatched and says “No figure”. A note follows a mouse or the keyboard, but not a finger, because it stayed on top of the chart.
 
-## Timeline
-One rail, year marks, and one symbol for each kind of filing in a single violet. Dates are filing dates and sit in their own column. Missing years are never shown as events.
+## Loading
+- Inter’s ranges do not overlap, and ₹ comes from a 1.5KB cut of the same font. The package’s own ranges made every page fetch a further 131KB file.
+- The overview and financials are drawn first, and the rest 50ms later. An address that names a place draws everything at once.
 
 ## Responsive
-Checked at 320, 360, 375, 390, 768, 1024, 1280, 1440 and 1920. Two columns from 1,000px. Below 720px tables become labelled blocks, symbols leave the filter buttons, and band counts are dropped because the same number follows. Below 390px the filing link moves under its event.
+Checked at 320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440 and 1920. Breakpoints are 360, 720, 1,000 and 1,279.
 
 ## Accessibility and motion
-WCAG 2.2 AA. `tests/contrast.test.ts` reads these tokens and fails if a pair drops below 4.5:1 for text or 3:1 for outlines and bars. 3px focus ring, full keyboard access, announced changes. Only hover colours and arrows move, for 150ms, and not with reduced motion. Printing shows every explanation.
+WCAG 2.2 AA. `tests/contrast.test.ts` reads these tokens and fails if a pair drops below 4.5:1 for text or 3:1 for outlines and bars. Controls are at least 44px high on a phone. 3px focus ring, full keyboard access, announced changes. Movement is limited to the page glide and small changes, and stops with reduced motion. Printing shows every explanation.
