@@ -8,6 +8,8 @@ Turns a company's filings into a report you can follow in about a minute, with e
 
 **AI chats:** [ai-chats](ai-chats/), as Markdown files with share links
 
+**Video:** [project video](https://github.com/muaaz-mark-07/filesure-company-report/releases/tag/project-video), about 7 minutes ([download the MP4](https://github.com/muaaz-mark-07/filesure-company-report/releases/download/project-video/filesure-project-video.mp4), 453 MB)
+
 This is an internship assignment, not an official FileSure product.
 
 ## What is on the page
