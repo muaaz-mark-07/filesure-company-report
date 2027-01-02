@@ -38,9 +38,10 @@ export function buildPeriods(filings: Filing[]): Period[] {
   for (let fy = Math.min(...years); fy <= Math.max(...years); fy++) {
     const group = byYear.get(fy) ?? [];
     const chosen = group.find((f) => f.status === "used");
+    const unusable = !chosen && group.some((f) => f.status === "excluded");
     const detail = chosen?.detail.kind === "accounts" ? chosen.detail : null;
     const period: Period = {
-      fy, status: chosen ? "reported" : group.length ? "conflict" : "missing",
+      fy, status: chosen ? "reported" : unusable ? "unusable" : group.length ? "conflict" : "missing",
       revenue: detail?.revenue ?? null, profit: detail?.profit ?? null,
       marginPct: marginPct(detail?.revenue?.paise, detail?.profit?.paise),
       revenueChange: null, profitChange: null,

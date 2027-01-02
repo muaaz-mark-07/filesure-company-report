@@ -3,10 +3,16 @@ import { config } from "./config";
 import { count, fyLabel, inr, list, longDate, percent, plural, times } from "./format";
 import { returnCoverage } from "./coverage";
 import { linkLoans } from "./loans";
-import { parseUnit, SUPPORTED_UNITS, toMoney } from "./normalize";
+import { isTwoWayDate, parseDate, parseUnit, SUPPORTED_UNITS, toMoney } from "./normalize";
+import { identicalUnderOtherIds } from "./resolve";
 import type { Filing, Issue, Period } from "./types";
 
-export interface RuleInput { filings: Filing[]; periods: Period[] }
+export interface RuleInput {
+  filings: Filing[];
+  periods: Period[];
+  /** The day of reading, when known. Without it no date is called a future date. */
+  today?: string;
+}
 type Rule = (input: RuleInput) => Issue[];
 
 const byKey = (filings: Filing[], key: string) => filings.find((f) => f.key === key)!;
@@ -15,16 +21,17 @@ const duplicates: Rule = ({ filings }) =>
   filings.filter((f) => f.status === "duplicate").map((f) => {
     const original = byKey(filings, f.related[0]!);
     const dates = original.filedRaw === f.filedRaw ? "" : ` The dates are written differently (${original.filedRaw} and ${f.filedRaw}) but are the same day.`;
+    const other = f.match === "equivalent" && !dates ? " They are written slightly differently, but say the same." : "";
     return {
       id: `duplicate:${f.key}`, ruleId: "duplicate-record", group: "record", severity: "info", status: "resolved",
-      title: `${f.id} appears twice`, summary: "The same filing was supplied twice.", what: `Records ${original.position} and ${f.position} have the same ID and the same content.${dates}`,
+      title: `${f.id} appears twice`, summary: "The same filing was supplied twice.", what: `Records ${original.position} and ${f.position} have the same ID and the same content.${dates}${other}`,
       impact: "Counting both would double that filing’s figures.", handling: "Counted it once. Both records stay in the filing list.",
       limitation: "The file does not say why the record was repeated.", evidence: [original.key, f.key], years: f.fy === null ? [] : [f.fy],
     };
   });
 
 const conflicts: Rule = ({ filings }) =>
-  [...groupBy(filings.filter((f) => f.status === "conflict"), (f) => [f.key, ...f.related].sort().join("|"))].map(([id, group]) => ({
+  [...groupBy(filings.filter((f) => f.status === "conflict"), (f) => [f.key, ...f.related.filter((key) => byKey(filings, key).status === "conflict")].sort().join("|"))].map(([id, group]) => ({
     id: `conflict:${id}`, ruleId: "conflicting-records", group: "record", severity: "critical", status: "review_required",
     title: `${list([...new Set(group.map((f) => f.id))])} ${new Set(group.map((f) => f.id)).size === 1 ? "has records that disagree" : "disagree"}`,
     summary: "Records that should match say different things, so none is used.", what: group[0]!.statusReason, impact: "The file gives more than one answer for the same thing.", handling: "No version was picked. All of them stay in the filing list.",
@@ -36,15 +43,87 @@ const revisions: Rule = ({ filings, periods }) =>
     const chosen = byKey(filings, p.chosen!);
     return filings.filter((f) => f.status === "superseded" && f.fy === p.fy).map((old): Issue => {
       const was = old.detail.kind === "accounts" ? old.detail : null;
-      const figures = was?.revenue && was.profit ? `Revenue went from ${inr(was.revenue.paise)} to ${inr(p.revenue!.paise)} and profit from ${inr(was.profit.paise)} to ${inr(p.profit!.paise)}.` : "The first version’s figures could not be read.";
+      const same = was?.revenue?.paise === p.revenue!.paise && was.profit?.paise === p.profit!.paise;
+      const figures = same ? "Both give the same revenue and profit." : was?.revenue && was.profit ? `Revenue went from ${inr(was.revenue.paise)} to ${inr(p.revenue!.paise)} and profit from ${inr(was.profit.paise)} to ${inr(p.profit!.paise)}.` : "The first version’s figures could not be read.";
       return {
         id: `revision:${old.key}`, ruleId: "revision-applied", group: "record", severity: "info", status: "resolved",
         title: `${fyLabel(p.fy)} accounts were revised`, summary: `The report uses the revised filing, ${chosen.id}, instead of ${old.id}.`, what: `${old.id} was followed by ${chosen.id}. ${figures}`,
-        impact: "The two versions give different figures for one year.", handling: `Used the later filing because it is marked “Revised”. ${old.id} stays in the filing list.`,
+        impact: same ? "The year has two versions, which agree on these figures." : "The two versions give different figures for one year.", handling: `Used the later filing because it is marked “Revised”. ${old.id} stays in the filing list.`,
         limitation: "The filing does not explain the revision.", evidence: [old.key, chosen.key], years: [p.fy],
       };
     });
   });
+
+/** Different records, same year, same revenue and profit. Either gives the same answer, so the year keeps its figures. */
+const sameFigures: Rule = ({ filings, periods }) =>
+  filings.filter((f) => f.status === "matching").map((f) => {
+    const chosen = byKey(filings, periods.find((p) => p.fy === f.fy)!.chosen!);
+    return {
+      id: `same:${f.key}`, ruleId: "same-figures", group: "record", severity: "info", status: "resolved",
+      title: chosen.id === f.id ? `Two versions of ${f.id} give the same figures` : `${chosen.id} and ${f.id} give the same figures for ${fyLabel(f.fy!)}`,
+      summary: "Two records cover one year and agree on revenue and profit.", what: f.statusReason, impact: "Counting both would double the year’s figures.",
+      handling: "Used the figures once. Both records stay in the filing list, and neither was merged into the other.", limitation: "The file does not say whether they are one filing supplied twice.",
+      next: `Compare ${chosen.id === f.id ? `the two records for ${f.id}` : `${chosen.id} with ${f.id}`}.`, evidence: [chosen.key, f.key], years: [f.fy!],
+    };
+  });
+
+/** Identical in everything but the ID. They may be two real events, so nothing is merged. */
+const possibleDuplicates: Rule = ({ filings }) =>
+  identicalUnderOtherIds(filings).map((group) => ({
+    id: `possible-duplicate:${group[0]!.key}`, ruleId: "possible-duplicate", group: "record", severity: "warning", status: "review_required",
+    title: `${group.length <= 3 ? list(group.map((f) => f.id)) : `${count(group.length)} filings`} may be the same filing`, summary: "They say exactly the same thing under different IDs.",
+    what: `Each is a “${group[0]!.form}” filing with the same date and the same details. Only the ID differs.`, impact: "If they are one filing, this report shows one event more than once.",
+    handling: "Kept them as separate filings. None was merged or removed.", limitation: "Two real events can look alike. The file does not say.", next: "Check both IDs against the original documents.",
+    evidence: group.map((f) => f.key), years: [...new Set(group.flatMap((f) => f.fy ?? []))],
+  }));
+
+const returnsDisagree: Rule = ({ filings }) =>
+  [...groupBy(filings.filter((f) => f.status === "used" && f.detail.kind === "annual_return"), (f) => f.fy!)].flatMap(([fy, group]): Issue[] => {
+    const counts = [...new Set(group.map((f) => (f.detail as { shareholders: number }).shareholders))];
+    if (counts.length < 2) return [];
+    return [{
+      id: `returns-disagree:${fy}`, ruleId: "returns-disagree", group: "record", severity: "warning", status: "review_required",
+      title: `Annual returns disagree for ${fyLabel(fy)}`, summary: `They report ${list(counts.map(count))} shareholders.`, what: `${list(group.map((f) => f.id))} cover the same year but report ${list(counts.map(count))} shareholders.`,
+      impact: "The file gives more than one answer for the same year.", handling: "Each count is shown with its own filing. None was picked.", limitation: "One may correct the other. The file does not say.",
+      next: "Check which return is the final one.", evidence: group.map((f) => f.key), years: [fy],
+    }];
+  });
+
+/** 05/04/2019 is 5 April here. Written month first it would be 4 May, so the choice is stated. */
+const dayFirst: Rule = ({ filings }) => {
+  const found = filings.filter((f) => f.filed && isTwoWayDate(f.filedRaw));
+  if (!found.length) return [];
+  const example = found[0]!;
+  const [d, m, y] = example.filedRaw.split("/");
+  return [{
+    id: "date-day-first", ruleId: "date-day-first", group: "chronology", severity: "info", status: "resolved",
+    title: `${plural(found.length, "filing date")} could be read two ways`, summary: `${example.filedRaw} was read as ${longDate(example.filed!)}, with the day first.`,
+    what: `With the month first, ${example.filedRaw} would be ${longDate(parseDate(`${m}/${d}/${y}`)!)}. ${found.length > 1 ? `The same applies to ${plural(found.length - 1, "other date")}.` : ""}`.trim(),
+    impact: "The order of events could differ.", handling: "Read it day first, as dates are usually written in India. The original text is kept.", limitation: "The file does not say which way it writes dates.",
+    evidence: found.map((f) => f.key), years: [],
+  }];
+};
+
+const futureDates: Rule = ({ filings, today }) =>
+  filings.filter((f) => today && f.filed && f.filed > today && f.status !== "duplicate").map((f) => ({
+    id: `future:${f.key}`, ruleId: "future-date", group: "chronology", severity: "warning", status: "review_required",
+    title: `${f.id} has a filing date in the future`, summary: `It is dated ${longDate(f.filed!)}.`, what: `It is dated ${longDate(f.filed!)}, which had not arrived when this page was opened.`,
+    impact: "The date may be wrong.", handling: "The date is shown as filed. Nothing was moved.", limitation: "The clock on this device may also be wrong.", next: "Check the filing date in the original document.", evidence: [f.key], years: f.fy === null ? [] : [f.fy],
+  }));
+
+const beforeIncorporation: Rule = ({ filings }) => {
+  const start = filings.filter((f) => f.detail.kind === "incorporation" && f.status === "used" && f.filed).sort((a, b) => a.filed!.localeCompare(b.filed!))[0];
+  if (!start) return [];
+  const early = filings.filter((f) => f !== start && !["duplicate", "invalid"].includes(f.status) && ((f.filed && f.filed < start.filed!) || (f.fy !== null && `${f.fy + 1}-03-31` < start.filed!)));
+  if (!early.length) return [];
+  return [{
+    id: "before-incorporation", ruleId: "before-incorporation", group: "chronology", severity: "warning", status: "review_required",
+    title: `${plural(early.length, "filing")} ${early.length === 1 ? "belongs" : "belong"} to a time before incorporation was filed`, summary: `Incorporation was filed on ${longDate(start.filed!)}.`,
+    what: `${early.length <= 3 ? list(early.map((f) => f.id)) : count(early.length)} ${early.length === 1 ? "was" : "were"} filed before that date, or ${early.length === 1 ? "covers" : "cover"} a year that had already ended.`,
+    impact: "A company normally has no filings before it exists.", handling: "All dates and years are shown as filed.", limitation: "The incorporation filing may be a later copy. The file does not say.",
+    next: "Check these dates in the original documents.", evidence: [start.key, ...early.map((f) => f.key)], years: [...new Set(early.flatMap((f) => f.fy ?? []))].sort((a, b) => a - b),
+  }];
+};
 
 const missingYears: Rule = ({ periods }) =>
   periods.filter((p) => p.status === "missing").map((p) => ({
@@ -256,7 +335,7 @@ const unknownForms: Rule = ({ filings }) =>
   });
 
 /** Every rule is independent. Add one here to add a check. */
-export const rules: Rule[] = [unitScale, conflicts, loanOrder, loanPossible, loansUnlinked, missingYears, revenueMovements, unusualFigures, earlyFilings, turnedToLoss, shortFirstYear, duplicates, revisions, mixedUnits, missingReturns, unknownForms];
+export const rules: Rule[] = [unitScale, conflicts, returnsDisagree, possibleDuplicates, futureDates, beforeIncorporation, dayFirst, sameFigures, loanOrder, loanPossible, loansUnlinked, missingYears, revenueMovements, unusualFigures, earlyFilings, turnedToLoss, shortFirstYear, duplicates, revisions, mixedUnits, missingReturns, unknownForms];
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 const STATUS_ORDER = { review_required: 0, resolved: 1, informational: 2 };

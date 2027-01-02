@@ -39,12 +39,15 @@ To try other data, replace `public/filings.json` and reload.
 
 ```
 filings.json → ingest → resolve → analytics → quality → story → page
+                                      └→ reconcile (every record, one outcome)
 ```
 
 | File in `src/domain` | Job |
 |---|---|
 | `ingest.ts`, `normalize.ts`, `decimal.ts` | Read each record on its own, parse dates, convert units exactly. A bad record is reported, not fatal |
+| `repeats.ts` | Finds a field written twice in one record, which a JSON reader would silently drop |
 | `resolve.ts` | Find repeats, contradictions and revisions. Nothing is deleted; each record gets a status and a reason |
+| `reconcile.ts` | Gives every source record exactly one outcome and checks that they add up |
 | `analytics.ts` | One period per financial year, including gaps, with margins and comparisons |
 | `loans.ts` | Matches loan filings, only by a stated reference |
 | `coverage.ts` | What the file holds and lacks, and how far the checks could go |
@@ -64,11 +67,12 @@ There is no backend: one static file does not need one. Charts are plain HTML ba
 - **The timeline never invents a date.** A year without accounts appears under coverage, not as an event.
 - **No news is not good news.** An empty or unusable file gets its own message, never “no problems found”.
 
-More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/audit.md), [data audit](docs/data-audit.md), [mobile-first audit](docs/mobile-first-ux-audit.md), [design](DESIGN.md) ([before and after on a phone](docs/screenshots/mobile-first-compare-360.jpg), [on a computer](docs/screenshots/mobile-first-compare-1440.jpg)), [AI skills used](docs/skill-usage.md), [AI chats](ai-chats/).
+More detail: [brief](docs/product-brief.md), [audit before the redesign](docs/audit.md), [data audit](docs/data-audit.md), [data integrity audit](docs/data-integrity-audit.md), [mobile-first audit](docs/mobile-first-ux-audit.md), [design](DESIGN.md) ([before and after on a phone](docs/screenshots/mobile-first-compare-360.jpg), [on a computer](docs/screenshots/mobile-first-compare-1440.jpg)), [AI skills used](docs/skill-usage.md), [AI chats](ai-chats/).
 
 ## Known limits
 
-- Dates must be `YYYY-MM-DD` or `DD/MM/YYYY`. Anything else is flagged, not guessed.
+- Dates must be `YYYY-MM-DD` or `DD/MM/YYYY`. Anything else is flagged, not guessed. A date such as 05/04/2019 is read day first, and the page says so.
+- A revision is recognised only by a note that starts with “Revised”.
 - Numbers written as text, such as `"100"`, are flagged rather than converted.
 - It reads one company at a time.
 - Loan references are read from `charge_id` or `loan_id`. Those names are our choice: the sample file has no loan reference at all. Change them in `config.ts`.

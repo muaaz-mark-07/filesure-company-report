@@ -20,7 +20,7 @@ export function returnCoverage(filings: Filing[], periods: Period[]) {
 
 /** A record that was supplied but adds nothing to the report. */
 const isUnusable = (f: Filing) =>
-  f.status === "invalid" || f.status === "conflict" || (f.status === "used" && f.detail.kind === "accounts" && (f.fy === null || (!f.detail.revenue && !f.detail.profit)));
+  f.status === "invalid" || f.status === "conflict" || f.status === "excluded";
 
 /** What the file does and does not hold. “None” here means none supplied, never a value of zero. */
 export function buildCoverage(filings: Filing[], periods: Period[]): Coverage {
@@ -31,7 +31,7 @@ export function buildCoverage(filings: Filing[], periods: Period[]): Coverage {
   const fyWhere = (test: (p: Period) => boolean) => periods.filter(test).map((p) => p.fy);
   const missing = fyWhere((p) => p.status === "missing");
   const disagree = fyWhere((p) => p.status === "conflict");
-  const incomplete = fyWhere((p) => p.status === "reported" && (!p.revenue || !p.profit));
+  const incomplete = fyWhere((p) => p.status === "unusable" || (p.status === "reported" && (!p.revenue || !p.profit)));
   const full = fyWhere((p) => Boolean(p.revenue && p.profit));
   const zero = fyWhere((p) => p.revenue?.paise === 0 || p.profit?.paise === 0);
   const accountsRow: CoverageRow = {

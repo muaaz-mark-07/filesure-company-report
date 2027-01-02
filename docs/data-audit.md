@@ -1,5 +1,7 @@
 # Data audit of `filings.json`
 
+This describes the data. [data-integrity-audit.md](data-integrity-audit.md) checks how the code treats it.
+
 The file is an object with `note`, `company` and `filings` (19 records). Every record has `id`, `form`, `filed` and `financial_year` (null for one-off events).
 
 | Form | Count | Other fields |

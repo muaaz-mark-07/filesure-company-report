@@ -23,13 +23,15 @@ const few = (items: string[], many: (n: number) => string) => (items.length <= 3
 /** Every sentence is a template over resolved figures, and carries the filings that support it. */
 export function buildStory(filings: Filing[], periods: Period[], issues: Issue[]): Story {
   const statements: Statement[] = [];
-  const used = filings.filter(isUsed);
+  // In filing order, so the text does not depend on how the file is sorted.
+  const used = filings.filter(isUsed).sort((a, b) => (a.filed ?? "9999").localeCompare(b.filed ?? "9999") || a.position - b.position);
   const withRevenue = periods.filter((p) => p.revenue);
   const withProfit = periods.filter((p) => p.profit);
   const first = withRevenue[0];
   const latest = withRevenue.at(-1);
-  const unitIssue = issues.find((i) => i.ruleId === "unit-worth-checking");
-  const doubtful = unitIssue && periods.find((p) => p.fy === unitIssue.years[0]);
+  const inDoubt = periods.filter((p) => issues.some((i) => i.ruleId === "unit-worth-checking" && i.years[0] === p.fy));
+  const doubtful = inDoubt[0];
+  const accountsYears = periods.filter((p) => p.status !== "missing").length;
 
   const start = used.find((f) => f.detail.kind === "incorporation");
   if (start?.detail.kind === "incorporation") {
@@ -51,10 +53,11 @@ export function buildStory(filings: Filing[], periods: Period[], issues: Issue[]
   const losses = withProfit.filter((p) => p.profit!.paise < 0);
   if (withProfit.length > 1) {
     const rest = withProfit.length - losses.length;
+    const counted = withProfit.length === accountsYears ? "with accounts" : "with a usable profit figure";
     statements.push({
       title: "Profit and loss",
-      text: !losses.length ? `None of the ${withProfit.length} years with accounts shows a loss.`
-        : `It reported a loss in ${list(few(losses.map((p) => `${fyLabel(p.fy)} (${inr(-p.profit!.paise)})`), (n) => `${n} years`))}. ${rest ? `The other ${plural(rest, "year")} with accounts ${rest === 1 ? "shows" : "show"} no loss.` : "No year with accounts shows a profit."}`,
+      text: !losses.length ? `None of the ${withProfit.length} years ${counted} shows a loss.`
+        : `It reported a loss in ${list(few(losses.map((p) => `${fyLabel(p.fy)} (${inr(-p.profit!.paise)})`), (n) => `${n} years`))}. ${rest ? `The other ${plural(rest, "year")} ${counted} ${rest === 1 ? "shows" : "show"} no loss.` : `No year ${counted} shows a profit.`}`,
       evidence: (losses.length ? losses : withProfit).map((p) => p.chosen!),
     });
   }
@@ -80,8 +83,8 @@ export function buildStory(filings: Filing[], periods: Period[], issues: Issue[]
   let headline = filings.length ? "No yearly figures are available in these filings." : "This file contains no filings.";
   if (first && latest) {
     headline = first === latest
-      ? `Reported revenue was ${inr(latest.revenue!.paise)} in ${fyLabel(latest.fy)}, the only year with accounts.`
-      : `Reported revenue went from ${inr(first.revenue!.paise)} to ${inr(latest.revenue!.paise)} in ${latest.fy - first.fy} years${doubtful ? ", but one year in between needs verification" : ""}.`;
+      ? `Reported revenue was ${inr(latest.revenue!.paise)} in ${fyLabel(latest.fy)}, the only year with ${accountsYears === 1 ? "accounts" : "a usable revenue figure"}.`
+      : `Reported revenue went from ${inr(first.revenue!.paise)} to ${inr(latest.revenue!.paise)} in ${latest.fy - first.fy} years${inDoubt.length === 1 ? ", but one year in between needs verification" : inDoubt.length ? `, but ${inDoubt.length} years in between need verification` : ""}.`;
   }
   return { headline, statements };
 }
@@ -91,7 +94,8 @@ export function steadierComparison(periods: Period[], issues: Issue[]): Change |
   const latest = periods.findLast((p) => p.revenue);
   const doubtful = issues.find((i) => i.ruleId === "unit-worth-checking" && i.years[0] === latest?.revenueChange?.from);
   if (!latest || !doubtful) return null;
-  const earlier = periods.findLast((p) => p.revenue && p.fy < doubtful.years[0]!);
+  const inDoubt = new Set(issues.flatMap((i) => (i.ruleId === "unit-worth-checking" ? i.years : [])));
+  const earlier = periods.findLast((p) => p.revenue && p.fy < doubtful.years[0]! && !inDoubt.has(p.fy));
   return earlier ? compare(earlier, latest, "revenue") : null;
 }
 
@@ -130,15 +134,16 @@ function describe(f: Filing): { title: string; text: string } {
 }
 
 export function buildTimeline(filings: Filing[], periods: Period[], issues: Issue[]): TimelineEvent[] {
-  const review = new Set(issues.filter((i) => ["unit-worth-checking", "loan-filing-order", "loan-date-possible", "accounts-before-year-end"].includes(i.ruleId)).map((i) => i.evidence[0]));
+  const review = new Set(issues.filter((i) => ["unit-worth-checking", "loan-filing-order", "loan-date-possible", "accounts-before-year-end", "future-date"].includes(i.ruleId)).map((i) => i.evidence[0]));
   const calculated = (f: Filing) => {
     const change = f.detail.kind === "accounts" ? periods.find((p) => p.chosen === f.key)?.revenueChange : null;
     return change ? `Revenue is ${describeChange(change)}.` : null;
   };
+  const status = new Map(filings.map((f) => [f.key, f.status]));
   const events: TimelineEvent[] = filings.filter((f) => f.status !== "duplicate" && f.status !== "invalid").map((f) => ({
     key: f.key, date: f.filed, kind: f.detail.kind, fy: f.fy, ...describe(f), calculated: calculated(f),
-    evidence: [f.key, ...f.related.filter((key) => filings.some((g) => g.key === key && g.status === "duplicate"))],
-    tag: review.has(f.key) ? "Needs verification" : f.status === "conflict" ? "Records disagree" : f.status === "superseded" ? "Later revised" : null,
+    evidence: [f.key, ...f.related.filter((key) => status.get(key) === "duplicate")],
+    tag: review.has(f.key) ? "Needs verification" : f.status === "conflict" ? "Records disagree" : f.status === "superseded" ? "Later revised" : f.status === "matching" ? "Same figures as another filing" : null,
   }));
   const order = (e: TimelineEvent) => e.date ?? "9999";
   return events.sort((a, b) => order(a).localeCompare(order(b)));

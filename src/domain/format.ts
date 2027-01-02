@@ -25,10 +25,16 @@ export function inrFull(paise: number): string {
 }
 
 /** Plain number in lakh, for tables where every row shares a unit. */
-export const inLakh = (paise: number) => number(paise / PAISE_PER_RUPEE / 1e5, 2).replace("-", "−");
+export function inLakh(paise: number): string {
+  const text = number(Math.abs(paise) / PAISE_PER_RUPEE / 1e5, 2);
+  // A filed amount must never look like zero.
+  return `${paise < 0 ? "−" : ""}${paise !== 0 && text === "0.00" ? "<0.01" : text}`;
+}
 
 export function percent(value: number, signed = false): string {
-  const text = `${number(Math.abs(value), 1)}%`;
+  const rounded = number(Math.abs(value), 1);
+  // A small change must not read as no change.
+  const text = `${value !== 0 && rounded === "0.0" ? "<0.1" : rounded}%`;
   if (value < 0) return `−${text}`;
   return signed && value > 0 ? `+${text}` : text;
 }
@@ -47,5 +53,8 @@ export function list(items: string[]): string {
   if (items.length < 2) return items[0] ?? "";
   return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
+
+/** A field name from the file in everyday words: “raised_inr” becomes “amount raised”. */
+export const fieldName = (name: string) => ({ filed: "filing date", raised_inr: "amount raised", form: "filing type" })[name] ?? name.replace(/_inr$/, "").replaceAll("_", " ");
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;

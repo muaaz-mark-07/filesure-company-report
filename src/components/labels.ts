@@ -2,7 +2,8 @@ import type { CoverageRow, FilingStatus, TimelineEvent } from "../domain/types";
 
 export const STATUS_LABEL: Record<FilingStatus, string> = {
   used: "Used", duplicate: "Duplicate, not counted", superseded: "Replaced by a revision",
-  conflict: "Records disagree, not used", invalid: "Could not be read", unclassified: "Not interpreted",
+  matching: "Same figures, not counted again",
+  conflict: "Records disagree, not used", excluded: "Left out of yearly figures", invalid: "Could not be read", unclassified: "Not interpreted",
 };
 
 export const COVERAGE_LABEL: Record<CoverageRow["state"], string> = {

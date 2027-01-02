@@ -13,24 +13,31 @@ export function parseDate(text: string): string | null {
   return real ? parts.join("-") : null;
 }
 
-/** "2018-19" becomes 2018. The second half must be the following year. */
+/** True for a date such as 05/04/2019, which reads as another real date if the month is put first. */
+export function isTwoWayDate(text: string): boolean {
+  const match = /^(\d{2})\/(\d{2})\/\d{4}$/.exec(text.trim());
+  return Boolean(match && match[1] !== match[2] && Number(match[1]) <= 12 && Number(match[2]) <= 12);
+}
+
+/** "2018-19" becomes 2018, as do "2018-2019" and "FY 2018–19". The second half must be the following year. */
 export function parseFinancialYear(text: string): number | null {
-  const match = /^(\d{4})-(\d{2})$/.exec(text.trim());
+  const match = /^(?:FY\s*)?(\d{4})[-–/](\d{2}|\d{4})$/i.exec(text.trim());
   if (!match) return null;
   const start = Number(match[1]);
-  const valid = start >= 1900 && start <= 2100 && (start + 1) % 100 === Number(match[2]);
+  const valid = start >= 1900 && start <= 2100 && (match[2]!.length === 4 ? start + 1 : (start + 1) % 100) === Number(match[2]);
   return valid ? start : null;
 }
 
 /** Each unit as a power of ten, in rupees. */
 const UNIT_POWER: Record<string, number> = { rupees: 0, lakhs: 5, crores: 7 };
 const PAISE_POWER = 2;
-const ALIASES: Record<string, string> = { rupee: "rupees", inr: "rupees", lakh: "lakhs", crore: "crores" };
+const ALIASES: Record<string, string> = { rupee: "rupees", inr: "rupees", "₹": "rupees", lakh: "lakhs", crore: "crores" };
 export const SUPPORTED_UNITS = Object.keys(UNIT_POWER);
 
 export function parseUnit(unit: unknown): string | null {
   if (typeof unit !== "string") return null;
-  const name = unit.trim().toLowerCase();
+  // “INR lakh” and “₹ crore” name the same units as “lakh” and “crore”.
+  const name = unit.trim().toLowerCase().replace(/^(?:inr|₹)\s*(?=lakhs?$|crores?$)/, "");
   const canonical = ALIASES[name] ?? name;
   return Object.hasOwn(UNIT_POWER, canonical) ? canonical : null;
 }
@@ -44,5 +51,5 @@ export function toMoney(amount: number | string, unit: string): Money | null {
   if (!canonical) return null;
   const written = String(amount);
   const scaled = scaleToInteger(written, UNIT_POWER[canonical]! + PAISE_POWER);
-  return scaled.ok ? { paise: scaled.value, rawAmount: Number(amount), rawUnit: unit, written, rounded: scaled.rounded } : null;
+  return scaled.ok ? { paise: scaled.value, rawAmount: Number(amount), rawUnit: unit, written, rounded: scaled.rounded, rupeesPerUnit: 10 ** UNIT_POWER[canonical]! } : null;
 }

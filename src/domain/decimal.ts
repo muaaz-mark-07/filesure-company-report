@@ -57,7 +57,8 @@ export function parseJson(source: string): { json: unknown; written: WrittenNumb
       const safe = text === undefined ? Number.isFinite(value) && (parse(String(value))?.digits.length ?? 99) <= 15 : sameDecimal(text, String(value));
       if (!safe) written.set(this, { ...written.get(this), [key]: text ?? null });
     }
-    return value;
+    // Nothing downstream may alter a source record.
+    return typeof value === "object" && value ? Object.freeze(value) : value;
   });
   return { json, written };
 }

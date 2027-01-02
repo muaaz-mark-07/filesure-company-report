@@ -50,7 +50,7 @@ function Event({ event: e }: { event: TimelineEvent }) {
         <summary className="event">
           <span className="event-date">Filed {e.date ? longDate(e.date) : "date unavailable"}</span>
           <span className="event-main">
-            <span className="event-title"><span><Text>{e.title}</Text></span>{e.tag && <span className={e.tag === "Later revised" ? "tag" : "tag review"}>{e.tag}</span>}</span>
+            <span className="event-title"><span><Text>{e.title}</Text></span>{e.tag && <span className={["Later revised", "Same figures as another filing"].includes(e.tag) ? "tag" : "tag review"}>{e.tag}</span>}</span>
             <span><Text>{e.text}</Text></span>
             {e.calculated && <span className="muted">Calculated: <Text>{e.calculated}</Text></span>}
           </span>

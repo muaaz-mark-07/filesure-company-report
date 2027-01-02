@@ -1,5 +1,5 @@
 import { CATEGORIES, countByCategory, EFFECT_LABEL } from "../domain/findings";
-import { count, fyLabel, plural } from "../domain/format";
+import { count, fyLabel, list, plural } from "../domain/format";
 import type { Category, Finding, Report } from "../domain/types";
 import { Sources } from "./Evidence";
 import { Icon } from "./Icon";
@@ -31,7 +31,7 @@ interface Props {
 }
 
 export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear, onFinding }: Props) {
-  const { findings, assessment, coverage, periods } = report;
+  const { findings, assessment, coverage, periods, reconciliation, otherFields } = report;
   const counts = countByCategory(findings);
   const shown = CATEGORIES.filter(({ id }) => (filter ? id === filter : counts[id] > 0));
   const row = { periods, onToggle, onYear, onFinding, findings };
@@ -87,6 +87,16 @@ export function DataQuality({ report, opened, onToggle, filter, onFilter, onYear
                   </div>
                 ))}
               </dl>
+            </details>
+            <details id="records" className="coverage">
+              <summary><h3>What happened to each record</h3><Icon name="down" /></summary>
+              <p>{plural(reconciliation.supplied, "record")} supplied and {count(reconciliation.retained)} kept. {reconciliation.balanced ? "Each has exactly one outcome, so these add up to the total." : "These do not add up to the total, so treat this report with care."}</p>
+              <dl>
+                {reconciliation.rows.filter((r) => r.keys.length).map((r) => (
+                  <div key={r.id}><dt>{r.label}</dt><dd className="state">{plural(r.keys.length, "record")}</dd><dd>{r.meaning} <Sources keys={r.keys} limit={4} /></dd></div>
+                ))}
+              </dl>
+              {otherFields.length > 0 && <p>The file also holds {otherFields.length === 1 ? "a field" : "fields"} this report does not read: {list(otherFields)}.</p>}
             </details>
           </div>
         </>

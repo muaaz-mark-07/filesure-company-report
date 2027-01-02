@@ -7,6 +7,12 @@ import type { ReportResult } from "./domain/types";
 
 const SOURCE = `${import.meta.env.BASE_URL}filings.json`;
 
+/** The reader’s own calendar day. */
+function today(): string {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
+
 /** Loads the font alongside the filings so text does not jump later. Gives up after 1.5s. */
 const fontReady = Promise.race([
   document.fonts.load('1em "Inter Variable"', "A₹").catch(() => []),
@@ -24,7 +30,7 @@ export function App() {
         if (!response.ok) throw new Error(`The server answered ${response.status}.`);
         return response.text();
       })
-      .then(buildReport)
+      .then((text) => buildReport(text, today()))
       .catch((error: Error): ReportResult => ({ ok: false, title: "The filings could not be loaded", detail: `Check your connection and try again. ${error.message}` }))
       .then(async (next) => {
         await fontReady;

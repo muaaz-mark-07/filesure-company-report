@@ -58,7 +58,7 @@ function YearPanel({ report, period: p, onYear, onFinding }: { report: Report; p
   const at = periods.indexOf(p);
   const replaced = p.evidence.map((key) => byKey.get(key)!).filter((f) => f.status === "superseded");
   const notes = findingsForYear(findings, p.fy);
-  const status = p.status === "missing" ? "No accounts available" : p.status === "conflict" ? "Records disagree" : p.revisionApplied ? "Revised figures" : "Original figures";
+  const status = p.status === "missing" ? "No accounts available" : p.status === "conflict" ? "Records disagree" : p.status === "unusable" ? "Figures unavailable" : p.revisionApplied ? "Revised figures" : "Original figures";
 
   return (
     <div id="year" className="year-panel" role="group" aria-labelledby="year-title">
@@ -75,7 +75,7 @@ function YearPanel({ report, period: p, onYear, onFinding }: { report: Report; p
       <p className="year-status"><span className={p.status === "reported" ? "tag" : "tag review"}>{status}</span> <Sources keys={p.chosen ? [p.chosen] : p.evidence} /></p>
 
       {p.status !== "reported" ? (
-        <p>{p.status === "missing" ? "No accounts filing is available for this year. It is left blank, not counted as zero, and nothing was estimated from the years around it." : "Several records cover this year and do not agree. None is used, so no figure is shown."}</p>
+        <p>{p.status === "missing" ? "No accounts filing is available for this year. It is left blank, not counted as zero, and nothing was estimated from the years around it." : p.status === "unusable" ? "An accounts filing covers this year, but its revenue and profit could not be read. Open the filing to see what it says." : "Several records cover this year and do not agree. None is used, so no figure is shown."}</p>
       ) : (
         <>
           <table className="readings">
@@ -163,7 +163,7 @@ function FiguresTable({ periods, flagged, year, onYear }: { periods: Period[]; f
           ) : (
             <tr key={p.fy} className="absent">
               <th scope="row">{pick(p.fy)}</th>
-              <td colSpan={5}>{p.status === "missing" ? "No accounts filing available" : `${count(p.evidence.length)} records disagree, so no figure is used`}</td>
+              <td colSpan={5}>{p.status === "missing" ? "No accounts filing available" : p.status === "unusable" ? "The accounts filing has no usable figures" : `${count(p.evidence.length)} records disagree, so no figure is used`}</td>
               <td className="roomy">{p.evidence.length ? <Sources keys={p.evidence} /> : "None"}</td>
             </tr>
           ))}

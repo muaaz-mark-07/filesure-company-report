@@ -9,6 +9,8 @@ export interface Money {
   written: string;
   /** True when the amount was finer than one paisa. */
   rounded: boolean;
+  /** The conversion applied: how many rupees one filed unit is. */
+  rupeesPerUnit: number;
 }
 
 export type FilingDetail =
@@ -20,15 +22,21 @@ export type FilingDetail =
   | { kind: "director_joined" | "director_left"; name: string | null }
   | { kind: "unknown" };
 
-/** What the pipeline decided to do with a source record. Nothing is ever deleted. */
-export type FilingStatus = "used" | "duplicate" | "superseded" | "conflict" | "invalid" | "unclassified";
+/**
+ * What the pipeline decided to do with a source record. Nothing is ever deleted.
+ * "duplicate": same ID and content. "matching": another record, but the same figures for the same year.
+ * "excluded": read, but without what a yearly figure needs.
+ */
+export type FilingStatus = "used" | "duplicate" | "matching" | "superseded" | "conflict" | "excluded" | "invalid" | "unclassified";
 
 export interface Filing {
   /** Unique per source record, because two records may share a filing ID. */
   key: string;
   /** Position in the source file, counted from 1. */
   position: number;
+  /** As filed, or “Record 5” when the record gives none. */
   id: string;
+  idGiven: boolean;
   form: string;
   /** Filing date as ISO, or null when it could not be read. Not an event date. */
   filed: string | null;
@@ -38,9 +46,14 @@ export interface Filing {
   detail: FilingDetail;
   status: FilingStatus;
   statusReason: string;
+  /** For a duplicate: identical as written, or the same once harmless differences are set aside. */
+  match?: "exact" | "equivalent";
   /** Keys of the other records that led to this status. */
   related: string[];
+  /** The record exactly as parsed. Frozen, so nothing can change it. */
   raw: unknown;
+  /** Fields the record gives more than once with different values. `raw` can hold only the last of them. */
+  repeated: { name: string; values: string[] }[];
   /** Numbers in the record whose written digits JavaScript cannot hold. Null: digits unknown. */
   written: Record<string, string | null>;
 }
@@ -105,7 +118,8 @@ export interface Change {
 
 export interface Period {
   fy: number;
-  status: "reported" | "missing" | "conflict";
+  /** "unusable": an accounts filing exists, but neither figure can be read. */
+  status: "reported" | "missing" | "conflict" | "unusable";
   revenue: Money | null;
   profit: Money | null;
   marginPct: number | null;
@@ -164,7 +178,21 @@ export interface Assessment {
   text: string;
 }
 
+export type Outcome = "figures" | "events" | Exclude<FilingStatus, "used">;
+
+/** Every source record under exactly one outcome. */
+export interface Reconciliation {
+  supplied: number;
+  retained: number;
+  /** True when the outcomes add up to the records supplied. */
+  balanced: boolean;
+  rows: { id: Outcome; label: string; meaning: string; keys: string[] }[];
+}
+
 export interface Report {
+  reconciliation: Reconciliation;
+  /** Names of fields at the top of the file that this report does not read. */
+  otherFields: string[];
   coverage: Coverage;
   assessment: Assessment;
   company: string;
